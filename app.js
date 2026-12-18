@@ -1214,6 +1214,8 @@
       '<div class="row wrapr">' + SPEECH_RATES.map(function (r) {
         return '<button class="chipbtn' + ((state.settings.speechRate || 0.92) === r.v ? " on" : "") + '" data-act="speech-rate" data-v="' + r.v + '">' + r.lbl + "</button>";
       }).join("") + "</div></div>" +
+      (function () { var on = true; try { on = localStorage.getItem("masar:lampSound") !== "0"; } catch (e) { } return '<div class="card"><h3 style="margin:0 0 6px">صوت الأباجورة</h3><p class="muted" style="font-size:13px;margin-block-end:10px">«تِك» خفيفة لما تشد سلسلة الأباجورة في شاشة الدخول.</p>' +
+        '<div class="row wrapr"><button class="chipbtn' + (on ? " on" : "") + '" data-act="lamp-sound" data-v="1">شغّال</button><button class="chipbtn' + (!on ? " on" : "") + '" data-act="lamp-sound" data-v="0">مقفول</button></div></div>'; })() +
       '<div class="card"><h3 style="margin:0 0 6px">إضاءة اللمس</h3><p class="muted" style="font-size:13px;margin-block-end:10px">لمعة دهبي خفيفة تحت صباعك وإنت بتلمس أو بتسحب الشاشة.</p>' +
       '<div class="row wrapr"><button class="chipbtn' + (state.settings.touchGlow !== false ? " on" : "") + '" data-act="touch-glow" data-v="1">شغّالة</button><button class="chipbtn' + (state.settings.touchGlow === false ? " on" : "") + '" data-act="touch-glow" data-v="0">مقفولة</button></div></div>' +
       '<div class="card"><h3 style="margin:0 0 6px">الهدف اليومي بالدقايق</h3><p class="muted" style="font-size:13px;margin-block-end:10px">قد إيه ناوي تذاكر كل يوم — بيظهر في خطة اليوم بالدقايق بدل علامة تمت/لأ.</p>' +
@@ -1399,6 +1401,7 @@
     switch (act) {
       case "lock": lockNow(); break;
       case "speak": if (spkHoldFired) { spkHoldFired = false; break; } speak(el.getAttribute("data-txt")); break;
+      case "lamp-sound": try { localStorage.setItem("masar:lampSound", el.getAttribute("data-v")); } catch (er) { } render(); break;
       case "touch-glow": state.settings.touchGlow = el.getAttribute("data-v") === "1"; saveMeta("settings", 0); render(); break;
       case "speech-rate": state.settings.speechRate = Number(el.getAttribute("data-v")) || 0.92; saveMeta("settings", 0); render(); break;
       case "goal-min-set": state.settings.personalGoalMin = Number(el.getAttribute("data-v")) || 0; saveMeta("settings", 0); render(); break;
@@ -1720,7 +1723,8 @@
   function snap() { return JSON.stringify([state.days, state.settings, state.tab === "learn" ? 0 : state.learn, state.exp]); }
   function showLock(msg) {
     $("#lock").hidden = false; $("#lockmsg").textContent = msg || "";
-    var pin = $("#pin"); pin.value = ""; setTimeout(function () { pin.focus(); }, 50);
+    // While the lamp hasn't been switched on yet, don't pop the keyboard up in the dark.
+    var pin = $("#pin"); pin.value = ""; setTimeout(function () { if (!$("#lock").classList.contains("dark")) pin.focus(); }, 50);
   }
   async function initSupa() {
     state.mode = "supa";
