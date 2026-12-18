@@ -1639,7 +1639,7 @@ input[type="search"].inp { padding-inline-start: 38px; background-repeat: no-rep
   opacity: 0; transition: opacity .6s ease .05s; }
 .lamp-bulb { fill: #4A3526; transition: fill .25s ease; }
 .lamp-halo { opacity: 0; transition: opacity .35s ease; }
-.lamp-hint { position: absolute; z-index: 3; top: 248px; left: 0; right: 0; text-align: center; margin: 0; font-size: 14px; color: #E9C9A0; opacity: 0; transition: opacity .4s; animation: lampHint 2.2s ease-in-out infinite; }
+.lamp-hint { position: absolute; z-index: 3; top: 300px; left: 0; right: 0; text-align: center; margin: 0; font-size: 14px; color: #E9C9A0; opacity: 0; transition: opacity .4s; animation: lampHint 2.2s ease-in-out infinite; }
 @keyframes lampHint { 50% { transform: translateY(5px); } }
 #lock.dark .lamp-dark { opacity: 1; }
 #lock.dark .lamp-hint { opacity: .9; }

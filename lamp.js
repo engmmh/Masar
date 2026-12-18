@@ -1,21 +1,18 @@
 "use strict";
-// الأباجورة — the lock screen starts dark once a day; pulling the lamp's chain (or tapping
-// the lamp) switches the light on with a soft click and reveals the code field. Later
-// opens the same day start lit. Runs right after the lock markup, before first paint.
+// الأباجورة — the lock screen starts dark on every open; pulling the lamp's chain (or
+// tapping the lamp) switches the light on with a soft click and reveals the code field.
+// Runs right after the lock markup, before first paint.
 (function () {
   var lock = document.getElementById("lock"), lamp = document.getElementById("lamp");
   if (!lock || !lamp) return;
-  var d = new Date(), today = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var seen = true;
-  try { seen = localStorage.getItem("masar:lampDay") === today; } catch (e) { }
-  lock.classList.add(seen || reduce ? "lit" : "dark");
+  lock.classList.add(reduce ? "lit" : "dark");
 
   var cord = document.getElementById("lampCord"), bead = document.getElementById("lampBead"), hit = document.getElementById("lampHit");
   var swing = lamp.querySelector(".lamp-swing"), chain = document.getElementById("lampChain");
-  var BASE = 160, MAX = 72, TRIGGER = 34;
+  var BASE = 205, MAX = 80, TRIGGER = 38;
   function setPull(y, tilt) {
-    cord.setAttribute("y2", BASE + y); bead.setAttribute("cy", BASE + 4 + y); hit.setAttribute("cy", 150 + y);
+    cord.setAttribute("y2", BASE + y); bead.setAttribute("cy", BASE + 4 + y); hit.setAttribute("cy", 190 + y);
     swing.setAttribute("transform", "rotate(" + (tilt || 0).toFixed(2) + " 100 0)");
   }
 
@@ -40,7 +37,6 @@
   function lightOn() {
     click();
     try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) { }
-    try { localStorage.setItem("masar:lampDay", today); } catch (e) { }
     if (lock.classList.contains("dark")) {
       lock.classList.remove("dark"); lock.classList.add("lit", "just-lit");
       setTimeout(function () { var pin = document.getElementById("pin"); if (pin && !lock.hidden) pin.focus(); }, 520);
