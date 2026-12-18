@@ -7,7 +7,7 @@
 // Other same-origin files (courses, Quran text, OCR data) are network-first with the
 // cache as offline fallback.
 // BUILD:START
-var CACHE_NAME = "masar-666e536e43";
+var CACHE_NAME = "masar-97ca9c8a6f";
 var PRECACHE = [
   "./index.html",
   "./admin.js",

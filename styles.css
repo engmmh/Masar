@@ -1636,7 +1636,7 @@ input[type="search"].inp { padding-inline-start: 38px; background-repeat: no-rep
 #lock.dark { overflow: hidden; touch-action: none; }
 .lamp-chain:active { cursor: grabbing; }
 .lamp-dark { position: absolute; inset: 0; z-index: 2; background: radial-gradient(60% 42% at 50% 10%, #2A1A0F, #0C0805 70%); opacity: 0; transition: opacity .7s ease; }
-.lamp-cone { position: absolute; z-index: 1; top: 116px; left: 50%; width: min(150vw, 980px); height: 92vh; transform: translateX(-50%);
+.lamp-cone { position: absolute; z-index: 1; top: 116px; left: 50%; width: min(150vw, 980px); height: 92vh; transform: translateX(-50%); transform-origin: 50% -116px; will-change: transform;
   clip-path: polygon(45.5% 0, 54.5% 0, 100% 100%, 0 100%);
   background: radial-gradient(70% 90% at 50% 0%, rgba(255, 216, 160, .55), rgba(246, 194, 122, .16) 55%, transparent 80%);
   opacity: 0; transition: opacity .6s ease .05s; }
