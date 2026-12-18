@@ -1630,7 +1630,10 @@ input[type="search"].inp { padding-inline-start: 38px; background-repeat: no-rep
 #lock { padding-top: 200px; overflow-y: auto; }
 .lamp { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .lamp-svg { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 3; overflow: visible; pointer-events: none; }
-.lamp-chain, .lamp-svg path { pointer-events: auto; cursor: grab; touch-action: none; }
+.lamp-chain, .lamp-shade, .lamp-bulb, .lamp-halo { pointer-events: auto; cursor: grab; }
+.lamp-shade, .lamp-bulb, .lamp-halo { cursor: pointer; }
+.lamp-svg { touch-action: none; }
+#lock.dark { overflow: hidden; touch-action: none; }
 .lamp-chain:active { cursor: grabbing; }
 .lamp-dark { position: absolute; inset: 0; z-index: 2; background: radial-gradient(60% 42% at 50% 10%, #2A1A0F, #0C0805 70%); opacity: 0; transition: opacity .7s ease; }
 .lamp-cone { position: absolute; z-index: 1; top: 116px; left: 50%; width: min(150vw, 980px); height: 92vh; transform: translateX(-50%);
@@ -1639,7 +1642,7 @@ input[type="search"].inp { padding-inline-start: 38px; background-repeat: no-rep
   opacity: 0; transition: opacity .6s ease .05s; }
 .lamp-bulb { fill: #4A3526; transition: fill .25s ease; }
 .lamp-halo { opacity: 0; transition: opacity .35s ease; }
-.lamp-hint { position: absolute; z-index: 3; top: 300px; left: 0; right: 0; text-align: center; margin: 0; font-size: 14px; color: #E9C9A0; opacity: 0; transition: opacity .4s; animation: lampHint 2.2s ease-in-out infinite; }
+.lamp-hint { position: absolute; z-index: 3; top: 338px; left: 0; right: 0; text-align: center; margin: 0; font-size: 14px; color: #E9C9A0; opacity: 0; transition: opacity .4s; animation: lampHint 2.2s ease-in-out infinite; }
 @keyframes lampHint { 50% { transform: translateY(5px); } }
 #lock.dark .lamp-dark { opacity: 1; }
 #lock.dark .lamp-hint { opacity: .9; }

@@ -10,9 +10,9 @@
 
   var cord = document.getElementById("lampCord"), bead = document.getElementById("lampBead"), hit = document.getElementById("lampHit");
   var swing = lamp.querySelector(".lamp-swing"), chain = document.getElementById("lampChain");
-  var BASE = 205, MAX = 80, TRIGGER = 38;
+  var BASE = 245, MAX = 70, TRIGGER = 20;
   function setPull(y, tilt) {
-    cord.setAttribute("y2", BASE + y); bead.setAttribute("cy", BASE + 4 + y); hit.setAttribute("cy", 190 + y);
+    cord.setAttribute("y2", BASE + y); bead.setAttribute("cy", BASE + 4 + y); hit.setAttribute("y", 110 + y * 0.5); hit.setAttribute("height", BASE - 110 + 34 + y * 0.5);
     swing.setAttribute("transform", "rotate(" + (tilt || 0).toFixed(2) + " 100 0)");
   }
 
@@ -69,15 +69,24 @@
     pull = Math.max(0, Math.min(MAX, dy * 0.8));
     setPull(pull, -pull * 0.05);
   }
+  // Pulling the chain down a little switches the light on; a plain tap on the chain
+  // only gives it a small tug. The bulb / shade switch it on with a tap.
   function up() {
     if (startY == null) return;
     startY = null;
-    if (pull >= TRIGGER || !moved) lightOn(); else if (lock.classList.contains("lit")) click();
+    if (pull >= TRIGGER) lightOn(); else if (!moved) { tug(); return; } else if (lock.classList.contains("lit")) click();
     springBack(pull);
   }
+  function cancel() { if (startY == null) return; startY = null; springBack(pull); }
+  function tug() { springBack(10); }
   chain.addEventListener("pointerdown", down);
   chain.addEventListener("pointermove", move);
   chain.addEventListener("pointerup", up);
-  chain.addEventListener("pointercancel", up);
-  lamp.querySelector(".lamp-svg path").addEventListener("click", function () { if (lock.classList.contains("dark")) { lightOn(); springBack(18); } });
+  chain.addEventListener("pointercancel", cancel);
+  // Belt and braces for phones that would otherwise start scrolling the page instead of
+  // letting the finger drag the chain.
+  chain.addEventListener("touchmove", function (e) { if (startY != null) e.preventDefault(); }, { passive: false });
+  lamp.querySelectorAll(".lamp-shade, .lamp-bulb, .lamp-halo").forEach(function (el) {
+    el.addEventListener("click", function () { if (lock.classList.contains("dark")) { lightOn(); springBack(16); } });
+  });
 })();
