@@ -57,14 +57,17 @@
         <path class="lamp-shade" d="M100 68 C 72 68 58 86 56 112 L 144 112 C 142 86 128 68 100 68 Z" fill="url(#lpShade)"/>
         <path d="M84 76 C 74 84 69 95 67 106" stroke="#F3CD9A" stroke-opacity=".45" stroke-width="2.4" fill="none" stroke-linecap="round"/>
         <ellipse cx="100" cy="112" rx="44" ry="5.5" fill="url(#lpRim)"/>
+        <circle class="lamp-socket" cx="100" cy="114" r="4.5" fill="#2B1A0E"/>
         <circle class="lamp-halo" cx="100" cy="118" r="34" fill="url(#lpGlow)"/>
         <circle class="lamp-bulb" cx="100" cy="117" r="8.5"/>
-        <g class="lamp-chain" id="lampChain">
-          <line id="lampCord" x1="128" y1="113" x2="128" y2="245" stroke="#C99A5E" stroke-width="1.6" stroke-dasharray="2.2 1.6" stroke-linecap="round"/>
-          <circle id="lampBead" cx="128" cy="249" r="7" fill="#E2AE6F" stroke="#7A4A1E" stroke-width="1.2"/>
-          <rect id="lampHit" x="98" y="110" width="60" height="169" rx="20" fill="transparent"/>
-        </g>
       </g>
+      <g class="lamp-chain" id="lampChain">
+        <polyline id="lampRope" points="" fill="none" stroke="#C99A5E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.2 1.6"/>
+        <polyline id="lampRopeHit" points="" fill="none" stroke="transparent" stroke-width="34" stroke-linecap="round"/>
+        <circle id="lampBead" cx="128" cy="249" r="7" fill="#E2AE6F" stroke="#7A4A1E" stroke-width="1.2"/>
+        <circle id="lampBeadHit" cx="128" cy="249" r="26" fill="transparent"/>
+      </g>
+      <g id="lampFx" pointer-events="none"></g>
     </svg>
     <p class="lamp-hint">اسحب السلسلة لتحت</p>
   </div>

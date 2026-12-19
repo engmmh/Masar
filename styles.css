@@ -1657,3 +1657,12 @@ input[type="search"].inp { padding-inline-start: 38px; background-repeat: no-rep
 :root[data-theme="dark"] #lock.lit .lamp-cone { opacity: .6; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #lock.lit .lamp-cone { opacity: .6; } }
 @media (max-height: 680px) { #lock { padding-top: 170px; } .lamp-svg { transform: translateX(-50%) scale(.85); transform-origin: 50% 0; } }
+/* lamp: broken bulb, a new one screwing in, glass flash */
+.lamp-bulb { transform-box: fill-box; transform-origin: 50% 30%; }
+.lamp-bulb.gone { opacity: 0; transition: none; }
+.lamp-bulb.fresh { animation: lampFresh .85s cubic-bezier(.2, .9, .3, 1.25) 1; }
+@keyframes lampFresh { 0% { opacity: 0; transform: scale(.2) rotate(-200deg); } 60% { opacity: 1; } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+.lamp-flash { animation: lampFlash .26s ease-out forwards; }
+@keyframes lampFlash { from { opacity: .95; } to { opacity: 0; r: 46; } }
+#lock.broken .lamp-hint { opacity: 0; }
+#lampRopeHit, #lampBeadHit { cursor: grab; }
