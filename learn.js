@@ -513,6 +513,7 @@
     if (v.mode === "intro") return top + introHTML();
     if (v.mode === "talk") return top + talkHTML();
     if (v.mode === "coach") return top + coachHTML(now);
+    if (v.mode === "phon") return top + phonHTML(now);
     if (v.mode === "game") return top + gameHTML();
     return top + catalogHTML(now);
   }
@@ -721,7 +722,8 @@
       '<div class="chero"' + courseStyle(cid) + '><div class="row" style="gap:12px;align-items:center"><span class="feat-ic">' + ico(COURSE_ICO[cid]) + '</span><div><h2>' + esc(c.title) + "</h2><p>" + esc(c.desc) + "</p></div></div>" +
       '<div class="chero-stats"><div><b class="num">' + st.done + "/" + st.total + '</b><small>وحدة</small></div><div><b class="num">' + st.started + '</b><small>كلمة اتعلمتها</small></div><div><b class="num">' + st.pct + '%</b><small>إنجاز</small></div></div>' +
       '<span class="bar"><i style="width:' + st.pct + '%"></i></span>' + cta + "</div>" +
-      (cid === "en" ? '<button class="card co-nudge" data-act="co-open"><span class="co-ic">' + ic("target") + '</span><span class="grow"><b>الكورس ده مرجع القواعد</b><small class="muted">التدريب اليومي والكلام والاستماع في «مساري».</small></span><span>←</span></button>' : "") +
+      (cid === "en" ? '<button class="card co-nudge" data-act="co-open"><span class="co-ic">' + ic("target") + '</span><span class="grow"><b>الكورس ده مرجع القواعد</b><small class="muted">التدريب اليومي والكلام والاستماع في «مساري».</small></span><span>←</span></button>' +
+        '<button class="card ph-entry" data-act="ph-open"><span class="ph-entry-ic">Aa</span><span class="grow"><b>أصل الحكاية</b><small class="muted">٢٦ حرف و٤٤ صوت: كل حرف بيتنطق إزاي وإمتى صوته بيتغير</small></span><span class="num ph-entry-pct">' + phTotalPct() + "٪</span></button>" : "") +
       '<div class="tiles c-tiles">' +
       tile("cards", ico("refresh"), "كروت المراجعة", due, due ? "" : " disabled") +
       (c.examBank && c.examBank.length ? tile("exambank", ico("cap"), "بنك الأسئلة", c.examBank.length) : "") +
