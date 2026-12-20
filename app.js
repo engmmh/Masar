@@ -772,7 +772,7 @@
     az: null, azProgress: {}, azOpen: {}, settingsOpen: false,
     // Default to every section allowed until an account's real permissions are known
     // (applyPermissions() narrows this on login) — matches TOGGLEABLE_SECTIONS below.
-    allowedSections: ["prayer", "quran", "learn", "exp"],
+    allowedSections: ["prayer", "quran", "learn"],
     dailyGoalMin: 0, dailyNewWordLimit: 0
   };
   var ready = { days: false, settings: false, learn: false, exp: false };
@@ -1114,7 +1114,7 @@
   // skipped when its section isn't allowed for the signed-in account (state.allowedSections,
   // kept in sync by applyPermissions()). This is what the plan ring's % is an average of.
   function planLines(now) {
-    var allow = state.allowedSections || ["prayer", "quran", "learn", "exp"], lines = [];
+    var allow = state.allowedSections || ["prayer", "quran", "learn"], lines = [];
     if (allow.indexOf("prayer") >= 0) {
       var doneN = PRAYERS.map(function (p, i) { return status(now.key, i, now); }).filter(isDone).length;
       lines.push({ key: "prayer", ic: "moon", text: doneN + "/5 صلوات", frac: doneN / 5 });
@@ -1137,11 +1137,6 @@
         lines.push({ key: "lesson", ic: "cap", text: studied ? "ذاكرت درس النهاردة" : "لسه ما ذاكرتش درس النهاردة", frac: studied ? 1 : 0 });
       }
     }
-    var FT = fitGet();
-    if (FT) {
-      var fwm = Math.floor(fitWalkMin(FT, now.key, now.ms)), fwt = fitWalkTarget(FT, now.key), fdue = fitStrDue(FT, now.key), fd = FT.days[now.key] || {};
-      lines.push({ key: "fit", ic: "run", text: "مشي " + fwm + "/" + fwt + " د" + (fdue ? (fd.s ? " · مقاومة ✓" : " · جولة مقاومة") : ""), frac: fitDayFrac(FT, now.key, now.ms) });
-    }
     return lines;
   }
   // "كمّل من مكانك": one resume target at a time, in a fixed priority order — the lesson
@@ -1149,7 +1144,7 @@
   // in turn beats a bare "go to the tab" suggestion for prayer/quran (those already have
   // their own obvious entry points, so they're the fallback, not the first idea).
   function planResume(now) {
-    var allow = state.allowedSections || ["prayer", "quran", "learn", "exp"];
+    var allow = state.allowedSections || ["prayer", "quran", "learn"];
     var r = state.learn.resume;
     if (allow.indexOf("learn") >= 0 && r && r.c && r.u && COURSES[r.c]) {
       var ru = unitOf(r.c, r.u);
@@ -1167,11 +1162,6 @@
     if (allow.indexOf("quran") >= 0) {
       var hz2 = hifzPlanStatus(now);
       if (hz2 && hz2.done < hz2.total) return { label: "كمّل من مكانك", sub: "اللوح والمراجعة (" + hz2.done + "/" + hz2.total + ")", act: "resume-quran" };
-    }
-    var FR = fitGet();
-    if (FR && fitDayFrac(FR, now.key, now.ms) < 1) {
-      var frd = FR.days[now.key] || {}, frw = fitWalkMin(FR, now.key, now.ms) < fitWalkTarget(FR, now.key);
-      return { label: "كمّل من مكانك", sub: frw ? "مشي النهارده (" + Math.max(1, Math.ceil(fitWalkTarget(FR, now.key) - fitWalkMin(FR, now.key, now.ms))) + " د باقية)" : (frd.s ? "تمارين النهارده" : "جولة المقاومة"), act: "fit-open" };
     }
     return null;
   }
@@ -1234,11 +1224,11 @@
   }
 
   /* ---------------- render ---------------- */
-  var TABS = ["home", "prayer", "quran", "learn", "fit", "exp"], panelCache = {};
+  var TABS = ["home", "prayer", "quran", "learn"], panelCache = {};
   // Per-account section permissions ("home" is always visible — only these four
   // are ever toggled off). Hides the bottom-nav button and the panel itself, and
   // bumps the user off a tab that just got hidden out from under them.
-  var TOGGLEABLE_SECTIONS = ["prayer", "quran", "learn", "exp"];
+  var TOGGLEABLE_SECTIONS = ["prayer", "quran", "learn"];
   function applyPermissions(acc) {
     ALLOWED_COURSES = (Array.isArray(acc && acc.courses) && acc.courses.length)
       ? withComplements(COURSE_ORDER.filter(function (c) { return acc.courses.indexOf(c) >= 0; }))
@@ -1304,7 +1294,7 @@
   }
   function render() {
     var now = nowR();
-    var views = { home: homeView(now), prayer: prayerView(now), quran: quranView(now), learn: learnView(now), fit: fitView(now), exp: expView(now) };
+    var views = { home: homeView(now), prayer: prayerView(now), quran: quranView(now), learn: learnView(now) };
     var active = document.activeElement, keepId = active && active.id, keepVal = active && active.value, keepSel = active && active.selectionStart;
     TABS.forEach(function (k) {
       if (panelCache[k] !== views[k]) {
