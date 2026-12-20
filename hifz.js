@@ -1,356 +1,208 @@
 "use strict";
-  /* ---------------- القرآن: خطة يومية — حفظ جديد · مراجعة المحفوظ · ورد ---------------- */
-  // Everything is measured on the verified Quran data (quran/quran.json): a "global
-  // ayah" number g (1..6236, Mushaf order) is the single coordinate. Memorized Quran is
-  // a sorted list of merged [from, to] global-ayah ranges in state.learn.hifz.mem, so a
-  // whole surah, half a page or a handful of ayahs are all the same shape. Review rotates
-  // through the Mushaf pages that contain memorized ayahs; new memorization walks
-  // forward (from Al-Fatiha) or juz-Amma-first (An-Nas backwards, each surah read in order).
-  var GA = null, PAGE_CHARS = {};
-  function gaInit() {
-    if (GA || !QURAN) return GA;
-    var off = [0], len = [0];
-    QURAN.surahs.forEach(function (s, i) {
-      off[i + 1] = off[i] + s.ayahCount;
-      s.verses.forEach(function (v) { len.push(normalizeAr(v.text).replace(/\s/g, "").length); });
-    });
-    GA = { off: off, total: off[114], len: len, ps: QURAN.pageStart.map(function (x) { return off[x[0] - 1] + x[1]; }) };
-    return GA;
+  /* ---------------- القرآن: اللوح · الماضي · المحفوظ ----------------
+     A plain hifz tracker — surah names and ayah numbers only (no Mushaf text, no audio,
+     no hiding). Everything is measured on a "global ayah" number g (1..6236, Mushaf
+     order) from the small index in quran-meta.js. Data (state.learn.hifz, unchanged shape):
+       mem  [[from, to], ...] merged memorized ranges (global ayahs)
+       log  {day: {h: [[a,b]...] new memorization, r: [[a,b]...] reviewed}}
+       rpos position in the review cycle, rev = pages to review per day,
+       lawhN = suggested ayahs for a new lawh, dir "bwd" (from An-Nas) | "fwd" (from Al-Fatiha) */
+  var QG = null;
+  function qInit() {
+    if (QG) return QG;
+    var off = [0];
+    QMETA.counts.forEach(function (c, i) { off[i + 1] = off[i] + c; });
+    QG = { off: off, total: off[114], ps: QMETA.pageStart.map(function (x) { return off[x[0] - 1] + x[1]; }) };
+    return QG;
   }
-  function gOf(s, a) { return GA.off[s - 1] + a; }
-  function saOf(g) { var s = 1; while (s < 114 && GA.off[s] < g) s++; return { s: s, a: g - GA.off[s - 1] }; }
-  function pageOfG(g) { var lo = 1, hi = 604; while (lo < hi) { var m = (lo + hi + 1) >> 1; if (GA.ps[m - 1] <= g) lo = m; else hi = m - 1; } return lo; }
-  function pageRangeG(p) { return [GA.ps[p - 1], p < 604 ? GA.ps[p] - 1 : GA.total]; }
-  function pageChars(p) {
-    if (PAGE_CHARS[p]) return PAGE_CHARS[p];
-    var r = pageRangeG(p), t = 0; for (var g = r[0]; g <= r[1]; g++) t += GA.len[g];
-    return (PAGE_CHARS[p] = t);
-  }
+  function gOf(s, a) { return qInit().off[s - 1] + a; }
+  function saOf(g) { var o = qInit().off, s = 1; while (s < 114 && o[s] < g) s++; return { s: s, a: g - o[s - 1] }; }
+  function pageOfG(g) { var ps = qInit().ps, lo = 1, hi = 604; while (lo < hi) { var m = (lo + hi + 1) >> 1; if (ps[m - 1] <= g) lo = m; else hi = m - 1; } return lo; }
+  function pageRangeG(p) { var Q = qInit(); return [Q.ps[p - 1], p < 604 ? Q.ps[p] - 1 : Q.total]; }
+  function sName(s) { return QMETA.names[s - 1]; }
   function rangeLabel(a, b) {
-    var x = saOf(a), y = saOf(b), n = QURAN.surahs[x.s - 1].name;
-    if (x.s === y.s) return n + ": " + (x.a === 1 && y.a === QURAN.surahs[x.s - 1].ayahCount ? "كاملة" : "آية " + arNum(x.a) + (y.a !== x.a ? "–" + arNum(y.a) : ""));
-    return n + " " + arNum(x.a) + " ← " + QURAN.surahs[y.s - 1].name + " " + arNum(y.a);
+    var x = saOf(a), y = saOf(b);
+    if (x.s === y.s) return sName(x.s) + ": " + (x.a === 1 && y.a === QMETA.counts[x.s - 1] ? "كاملة" : "من آية " + arNum(x.a) + (y.a !== x.a ? " لـ " + arNum(y.a) : ""));
+    return sName(x.s) + " " + arNum(x.a) + " ← " + sName(y.s) + " " + arNum(y.a);
   }
-  // Approximate Mushaf lines an ayah takes: its share of its page's text × that page's
-  // line count (15, except the two ornamented opening pages, which hold 7 lines each).
-  function lineW(g) { var p = pageOfG(g); return GA.len[g] * (p <= 2 ? 7 : 15) / pageChars(p); }
-  function linesOf(a, b) { var t = 0; for (var g = a; g <= b; g++) t += lineW(g); return t; }
-  function linesLabel(n) {
-    if (n >= 14) { var pg = Math.round(n / 15 * 2) / 2; return pg === 1 ? "صفحة" : arNum(pg) + " صفحة"; }
-    return arNum(Math.max(1, Math.round(n))) + " سطر";
+  // Used by the English path for day counting (kept here after the Mushaf reader went).
+  function daysBetweenKeys(a, b) {
+    var p = a.split("-").map(Number), q = b.split("-").map(Number);
+    return Math.round((Date.UTC(q[0], q[1] - 1, q[2]) - Date.UTC(p[0], p[1] - 1, p[2])) / 864e5);
   }
 
   /* -------- memorized ranges -------- */
   function hz() {
-    if (!state.learn.hifz) state.learn.hifz = { mem: [], dir: "bwd", amt: { t: "lines", n: 7 }, rev: 5, rpos: 0, day: null, log: {}, setup: 0 };
+    if (!state.learn.hifz) state.learn.hifz = { mem: [], log: {}, rpos: 0, rev: 2, lawhN: 5, dir: "bwd" };
     var H = state.learn.hifz;
-    if (!H.log) H.log = {};
-    if (!H.mem) H.mem = [];
-    if (GA && !H.migrated) { migrateLawh(H); H.migrated = 1; saveMeta("learn", 0); }
+    if (!H.mem) H.mem = []; if (!H.log) H.log = {};
+    if (!(H.rev > 0)) H.rev = 2; if (!(H.lawhN > 0)) H.lawhN = 5; if (H.dir !== "fwd") H.dir = "bwd";
     return H;
   }
   function memNormalize(list) {
     list = list.filter(function (r) { return r && r[0] <= r[1]; }).sort(function (x, y) { return x[0] - y[0]; });
     var out = [];
-    list.forEach(function (r) {
-      var l = out[out.length - 1];
-      if (l && r[0] <= l[1] + 1) l[1] = Math.max(l[1], r[1]); else out.push([r[0], r[1]]);
-    });
+    list.forEach(function (r) { var l = out[out.length - 1]; if (l && r[0] <= l[1] + 1) l[1] = Math.max(l[1], r[1]); else out.push([r[0], r[1]]); });
     return out;
   }
   function memAdd(H, a, b) { H.mem = memNormalize(H.mem.concat([[a, b]])); }
   function memRemove(H, a, b) {
     var out = [];
-    H.mem.forEach(function (r) {
-      if (r[1] < a || r[0] > b) { out.push(r); return; }
-      if (r[0] < a) out.push([r[0], a - 1]);
-      if (r[1] > b) out.push([b + 1, r[1]]);
-    });
+    H.mem.forEach(function (r) { if (r[1] < a || r[0] > b) { out.push(r); return; } if (r[0] < a) out.push([r[0], a - 1]); if (r[1] > b) out.push([b + 1, r[1]]); });
     H.mem = out;
   }
   function memHas(H, g) { for (var i = 0; i < H.mem.length; i++) { if (g < H.mem[i][0]) return false; if (g <= H.mem[i][1]) return true; } return false; }
-  function memCount(H, a, b) {
-    var t = 0;
-    H.mem.forEach(function (r) { var x = Math.max(a, r[0]), y = Math.min(b, r[1]); if (y >= x) t += y - x + 1; });
-    return t;
-  }
+  function memCount(H, a, b) { var t = 0; H.mem.forEach(function (r) { var x = Math.max(a, r[0]), y = Math.min(b, r[1]); if (y >= x) t += y - x + 1; }); return t; }
   function memTotal(H) { return H.mem.reduce(function (t, r) { return t + r[1] - r[0] + 1; }, 0); }
-  // Pages that hold any memorized ayah, in Mushaf order — what the review cycle walks.
   function memPages(H) {
     var out = [];
     H.mem.forEach(function (r) { for (var p = pageOfG(r[0]), e = pageOfG(r[1]); p <= e; p++) if (out[out.length - 1] !== p) out.push(p); });
     return out;
   }
-  // Old "اللوح" board: every unit marked memorized becomes a memorized range.
-  function migrateLawh(H) {
-    var L = state.learn.lawh; if (!L || !L.units) return;
-    Object.keys(L.units).forEach(function (id) {
-      var c = L.units[id], m = /^s(\d+)(?::(\d+)-(\d+))?$/.exec(id); if (!m || !c || c.status !== 2) return;
-      var s = Number(m[1]), su = QURAN.surahs[s - 1]; if (!su) return;
-      var from = m[2] ? Number(m[2]) : 1, to = m[3] ? Math.min(su.ayahCount, Number(m[3])) : su.ayahCount;
-      memAdd(H, gOf(s, from), gOf(s, to));
-      H.setup = 1;
-    });
-  }
+  function hzLog(H, k) { return H.log[k] || (H.log[k] = { h: [], r: [] }); }
 
-  /* -------- daily portions -------- */
-  function surahOrder(H) {
-    var o = []; for (var s = 1; s <= 114; s++) o.push(s);
-    return H.dir === "fwd" ? o : o.reverse();
-  }
-  // The next ayah to memorize: first un-memorized ayah walking the chosen order.
-  function nextHifzStart(H) {
-    var order = surahOrder(H);
+  /* -------- today's lawh suggestion: the next unmemorized ayahs in the chosen direction -------- */
+  function nextLawh(H) {
+    var order = [];
+    if (H.dir === "fwd") for (var s = 1; s <= 114; s++) order.push(s); else for (var s2 = 114; s2 >= 1; s2--) order.push(s2);
     for (var i = 0; i < order.length; i++) {
-      var s = order[i], a0 = gOf(s, 1), a1 = gOf(s, QURAN.surahs[s - 1].ayahCount);
-      if (memCount(H, a0, a1) === a1 - a0 + 1) continue;
-      for (var g = a0; g <= a1; g++) if (!memHas(H, g)) return g;
+      var su = order[i], n = QMETA.counts[su - 1];
+      for (var a = 1; a <= n; a++) if (!memHas(H, gOf(su, a))) return { s: su, from: a, to: Math.min(n, a + H.lawhN - 1) };
     }
-    return 0;
+    return null;
   }
-  // One sitting's amount from g0, never crossing into the next surah or into an
-  // already memorized ayah; "lines" are measured against that page's own text length.
-  // When a short surah ends well before the amount (juz Amma), the next whole surah
-  // in the chosen order is added too if it still fits — so a portion is a list of ranges.
-  function hifzPortion(H, g0) {
-    if (!g0) return null;
-    var n = Math.max(1, H.amt.n), byAyah = H.amt.t === "ayahs", out = [], acc = 0;
-    function w(g) { return byAyah ? 1 : lineW(g); }
-    var s = saOf(g0).s, end = gOf(s, QURAN.surahs[s - 1].ayahCount), g = g0;
-    acc = w(g);
-    while (g < end && !memHas(H, g + 1) && acc < n) {
-      var add = w(g + 1);
-      if (!byAyah && acc + add > n * 1.15 && acc >= n * 0.6) break;
-      g++; acc += add;
-    }
-    out.push([g0, g]);
-    if (g !== end) return out;
-    var order = surahOrder(H), i = order.indexOf(s);
-    for (var k = i + 1; k < order.length && acc < n * 0.75; k++) {
-      var s2 = order[k], a = gOf(s2, 1), b = gOf(s2, QURAN.surahs[s2 - 1].ayahCount);
-      if (memCount(H, a, b)) break;
-      var t = 0; for (var x = a; x <= b; x++) t += w(x);
-      if (acc + t > n * 1.15) break;
-      out.push([a, b]); acc += t;
-    }
-    return out;
-  }
-  function portionLabel(list) { return list.map(function (r) { return rangeLabel(r[0], r[1]); }).join(" + "); }
-  function portionLines(list) { return list.reduce(function (t, r) { return t + linesOf(r[0], r[1]); }, 0); }
-  // Consecutive Mushaf pages grouped into runs, e.g. [2,3,4,604] -> [[2,4],[604,604]].
-  function pageRuns(pages) {
-    var out = [];
-    pages.forEach(function (p) { var l = out[out.length - 1]; if (l && p === l[1] + 1) l[1] = p; else out.push([p, p]); });
-    return out;
-  }
-  function reviewPortion(H) {
+  // The review portion for today: the next `rev` pages that hold memorized ayahs.
+  function reviewToday(H) {
     var pages = memPages(H); if (!pages.length) return [];
-    var n = Math.min(pages.length, Math.max(1, H.rev)), start = (H.rpos || 0) % pages.length, out = [];
+    var n = Math.min(H.rev, pages.length), start = (H.rpos || 0) % pages.length, out = [];
     for (var i = 0; i < n; i++) out.push(pages[(start + i) % pages.length]);
     return out;
   }
-  // Today's plan is fixed once made, so finishing a part never reshuffles the rest.
-  function hzToday(now) {
-    var H = hz();
-    if (!H.day || H.day.key !== now.key || (H.day.h && typeof H.day.h[0] === "number")) {
-      var g0 = nextHifzStart(H);
-      H.day = { key: now.key, h: H.amt.n > 0 ? hifzPortion(H, g0) : null, hDone: 0, extra: [], r: H.rev > 0 ? reviewPortion(H) : [], rDone: 0 };
-      saveMeta("learn", 1500);
-    }
-    return H.day;
+  // Memorized parts of a page, as ranges (for the review list).
+  function memOnPage(H, p) {
+    var pr = pageRangeG(p), out = [];
+    H.mem.forEach(function (r) { var x = Math.max(pr[0], r[0]), y = Math.min(pr[1], r[1]); if (y >= x) out.push([x, y]); });
+    return out;
   }
-  // Ranges memorized in the last 7 days — "ربط القريب", repeated daily until it settles.
-  function recentHifz(H, now) {
-    var out = [];
-    for (var i = 1; i <= 7; i++) { var k = addDays(now.key, -i), l = H.log[k]; if (l && l.h) l.h.forEach(function (r) { out.push(r); }); }
-    return memNormalize(out);
-  }
-  function hzLog(H, key) { return H.log[key] || (H.log[key] = { h: [], r: [] }); }
-  function hzStreak(H, now) {
-    var k = now.key, n = 0;
-    function did(k2) { var l = H.log[k2]; return l && ((l.h && l.h.length) || (l.r && l.r.length)); }
-    if (!did(k)) k = addDays(k, -1);
-    while (did(k) && n < 3000) { n++; k = addDays(k, -1); }
-    return n;
-  }
-  // For the home "خطة اليوم" card: how much of today's hifz+review is done (null = not set up).
+  // For the home plan card: lawh + review, each counts when there's something to do.
   function hifzPlanStatus(now) {
-    var H = state.learn.hifz; if (!H || !H.setup) return null;
-    var d = H.day && H.day.key === now.key ? H.day : null, parts = [];
-    if (H.amt.n > 0) parts.push(d && d.hDone ? 1 : 0);
-    if (H.rev > 0 && H.mem.length) parts.push(d && d.rDone ? 1 : 0);
-    if (!parts.length) return null;
-    var done = parts.reduce(function (a, b) { return a + b; }, 0);
-    return { done: done, total: parts.length };
+    var H = state.learn.hifz; if (!H) return null;
+    var L = H.log && H.log[now.key], items = 0, done = 0;
+    if ((H.lawhN || 0) > 0 && nextLawh(hz())) { items++; if (L && L.h && L.h.length) done++; }
+    if (H.mem && H.mem.length) { items++; if (L && L.r && L.r.length) done++; }
+    return items ? { done: done, total: items } : null;
   }
 
-  /* -------- views -------- */
-  function qLoading(now) { return head(now) + '<div class="card"><p class="muted" style="font-size:14px">جاري تحميل نص القرآن…</p></div>'; }
-  function rangesAttr(list) { return list.map(function (r) { return r[0] + "-" + r[1]; }).join(","); }
-  function parseRanges(v) { return String(v || "").split(",").map(function (x) { var p = x.split("-").map(Number); return [p[0], p[1]]; }).filter(function (r) { return r[0] > 0 && r[1] >= r[0]; }); }
-  function hzPortionBtns(list) {
-    return '<button class="btn sm alt" data-act="hz-open" data-r="' + rangesAttr(list) + '">' + ic("book") + " افتح في المصحف</button>" +
-      '<button class="btn sm alt" data-act="hz-listen" data-r="' + rangesAttr(list) + '">' + ic("headphones") + " استمع وكرّر</button>";
+  /* =================== views =================== */
+  function qUi() { if (!state.qv || ["lawh", "past", "mem"].indexOf(state.qv.mode) < 0) state.qv = { mode: "lawh" }; return state.qv; }
+  function quranView(now) {
+    var u = qUi(), m = u.mode;
+    function b(k, t) { return '<button data-act="qx-tab" data-m="' + k + '" aria-pressed="' + (m === k) + '">' + t + "</button>"; }
+    var nav = '<div class="seg2 q3" style="margin-block:6px 12px">' + b("lawh", "اللوح") + b("past", "الماضي") + b("mem", "المحفوظ") + "</div>";
+    return '<div class="sec-h">القرآن</div>' + nav + (m === "past" ? qPastView(now) : m === "mem" ? qMemView(now) : qLawhView(now));
   }
-  function hzTodayView(now) {
-    if (!QURAN) return qLoading(now);
-    gaInit();
-    var H = hz(), d = hzToday(now), total = memTotal(H), pct = Math.round(total / GA.total * 1000) / 10, pages = memPages(H);
-    var setup = H.setup ? "" : '<div class="card hz-setup"><h3 style="margin:0 0 6px">' + ic("target") + " ابدأ خطتك في ٣ خطوات</h3>" +
-      '<ol class="hz-steps"><li>حدّد اللي <b>حافظه قبل كده</b> من «محفوظي» (عشان يدخل في المراجعة).</li><li>اختار <b>كمية الحفظ</b> اليومية واتجاهه.</li><li>اختار <b>كمية المراجعة</b> اليومية.</li></ol>' +
-      '<div class="row wrapr"><button class="btn" data-act="qv" data-m="mem">' + ic("check") + ' حدّد محفوظي</button><button class="btn alt" data-act="hz-setup-ok">تمام، الإعدادات الافتراضية كويسة</button></div></div>';
+  function surahSelect(id, s) {
+    return '<select class="inp" id="' + id + '">' + QMETA.names.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === s ? " selected" : "") + ">" + arNum(i + 1) + ". " + esc(n) + " (" + arNum(QMETA.counts[i]) + ")</option>"; }).join("") + "</select>";
+  }
+  function rangeForm(prefix, s, from, to, btns) {
+    return '<div class="q-form">' + '<label class="field">السورة' + surahSelect(prefix + "S", s) + "</label>" +
+      '<div class="row" style="gap:10px"><label class="field">من آية<input class="inp" id="' + prefix + 'F" type="number" inputmode="numeric" min="1" max="' + QMETA.counts[s - 1] + '" value="' + from + '"></label>' +
+      '<label class="field">لآية<input class="inp" id="' + prefix + 'T" type="number" inputmode="numeric" min="1" max="' + QMETA.counts[s - 1] + '" value="' + to + '"></label></div>' +
+      '<div class="row wrapr" style="gap:8px">' + btns + "</div></div>";
+  }
+  function readRange(prefix) {
+    var s = Number(($("#" + prefix + "S") || {}).value) || 1, n = QMETA.counts[s - 1];
+    var f = Math.max(1, Math.min(n, parseInt(($("#" + prefix + "F") || {}).value, 10) || 1));
+    var t = Math.max(f, Math.min(n, parseInt(($("#" + prefix + "T") || {}).value, 10) || f));
+    return { s: s, f: f, t: t };
+  }
 
-    // 1) حفظ جديد
-    var hCard;
-    if (H.amt.n <= 0) hCard = '<div class="card hz-card"><div class="hz-h"><span class="hz-ic new">' + ic("plus") + '</span><h3>الحفظ الجديد</h3></div><p class="muted" style="font-size:14px">الحفظ الجديد متوقف — شغّله من الإعدادات تحت.</p></div>';
-    else if (!d.h) hCard = '<div class="card hz-card"><div class="hz-h"><span class="hz-ic new">' + ic("plus") + '</span><h3>الحفظ الجديد</h3></div><p style="font-size:15px">🎉 ما شاء الله — حفظت المصحف كله في الاتجاه ده. ركّز على المراجعة.</p></div>';
-    else {
-      var hp = pageOfG(d.h[0][0]);
-      hCard = '<div class="card hz-card' + (d.hDone ? " done" : "") + '"><div class="hz-h"><span class="hz-ic new">' + ic("plus") + '</span><h3>الحفظ الجديد</h3>' + (d.hDone ? '<span class="chip on">✓ تم</span>' : '<span class="chip">' + linesLabel(portionLines(d.h)) + "</span>") + "</div>" +
-        '<p class="hz-portion">' + esc(portionLabel(d.h)) + '</p><p class="muted" style="font-size:12px;margin:0 0 10px">صفحة ' + arNum(hp) + " · الجزء " + arNum(juzOf(hp)) + "</p>" +
-        (d.hDone ? "" : '<p class="hz-tip">' + ic("bulb") + " اسمعها ٣ مرات، اقرأها من المصحف ٥ مرات، وبعدين سمّعها لنفسك من غير ما تبص.</p>") +
-        '<div class="row wrapr">' + hzPortionBtns(d.h) + "</div>" +
-        '<div class="row wrapr" style="margin-block-start:10px">' + (d.hDone
-          ? '<button class="btn sm alt" data-act="hz-more">' + ic("plus") + " احفظ كمية كمان</button>"
-          : '<button class="btn" data-act="hz-done">' + ic("check") + " حفظتها</button>") + "</div></div>";
+  function qLawhView(now) {
+    var H = hz(), L = H.log[now.key], d = state.qv.draft || nextLawh(H) || { s: 114, from: 1, to: 1 };
+    var today = L && L.h && L.h.length ? '<div class="card q-done"><b>' + ic("check") + " حفظت النهارده</b>" + L.h.map(function (r) { return '<p class="q-range">' + esc(rangeLabel(r[0], r[1])) + " · " + arNum(r[1] - r[0] + 1) + " آية</p>"; }).join("") + "</div>" : "";
+    var next = nextLawh(H);
+    var form = next || state.qv.draft
+      ? '<div class="card"><h3 class="q-h">' + (today ? "لوح زيادة" : "لوح النهارده") + "</h3>" +
+        rangeForm("ql", d.s, d.from, d.to, '<button class="btn" data-act="qx-lawh-done">' + ic("check") + " حفظته</button>") +
+        '<p class="muted q-small">الاقتراح هو اللي بعد آخر محفوظ ' + (H.dir === "fwd" ? "من الفاتحة" : "من جزء عمّ") + " — غيّر السورة أو الآيات براحتك.</p></div>"
+      : '<div class="card"><p>ما شاء الله، حفظت القرآن كله 🌟</p></div>';
+    var hist = [], k = now.key;
+    for (var i = 1; i <= 30 && hist.length < 5; i++) { k = addDays(now.key, -i); var l = H.log[k]; if (l && l.h && l.h.length) hist.push({ k: k, h: l.h }); }
+    var past = hist.length ? '<div class="card"><h3 class="q-h">آخر الألواح</h3>' + hist.map(function (x) {
+      return '<div class="q-hist"><span>' + esc(greg(x.k)) + "</span><b>" + esc(x.h.map(function (r) { return rangeLabel(r[0], r[1]); }).join("، ")) + "</b></div>";
+    }).join("") + "</div>" : "";
+    var set = '<details class="card q-set"><summary><b>' + ic("gear") + ' إعدادات اللوح</b></summary>' +
+      '<p class="q-small">الاتجاه:</p><div class="row wrapr">' + [["bwd", "من جزء عمّ"], ["fwd", "من الفاتحة"]].map(function (o) { return '<button class="chipbtn' + (H.dir === o[0] ? " on" : "") + '" data-act="qx-dir" data-v="' + o[0] + '">' + o[1] + "</button>"; }).join("") + "</div>" +
+      '<p class="q-small">الاقتراح اليومي:</p><div class="row wrapr">' + [3, 5, 7, 10, 15].map(function (n) { return '<button class="chipbtn' + (H.lawhN === n ? " on" : "") + '" data-act="qx-lawhn" data-v="' + n + '">' + arNum(n) + " آيات</button>"; }).join("") + "</div></details>";
+    return today + form + past + set;
+  }
+
+  function qPastView(now) {
+    var H = hz(), L = H.log[now.key], pages = reviewToday(H);
+    if (!H.mem.length) return '<div class="card"><p>لسه مفيش محفوظ تراجعه.</p><p class="muted q-small">ضيف اللي حافظه من «المحفوظ»، أو سجّل لوح من «اللوح».</p><button class="btn sm" data-act="qx-tab" data-m="mem">روح للمحفوظ</button></div>';
+    var done = L && L.r && L.r.length;
+    var list = pages.map(function (p) {
+      return '<div class="q-page"><span class="q-pnum">صفحة ' + arNum(p) + "</span>" + memOnPage(H, p).map(function (r) { return '<p class="q-range">' + esc(rangeLabel(r[0], r[1])) + "</p>"; }).join("") + "</div>";
+    }).join("");
+    var all = memPages(H).length, at = ((H.rpos || 0) % all) + 1;
+    return '<div class="card' + (done ? " q-done" : "") + '"><div class="row between"><h3 class="q-h">' + (done ? ic("check") + " راجعت النهارده" : "مراجعة النهارده") + '</h3><span class="chip num">' + arNum(pages.length) + " صفحة</span></div>" + list +
+      (done ? "" : '<button class="btn" style="width:100%;margin-block-start:10px" data-act="qx-rev-done">' + ic("check") + " راجعته</button>") +
+      '<p class="muted q-small">المراجعة بتلف على محفوظك بالترتيب: إنت عند الصفحة ' + arNum(at) + " من " + arNum(all) + " صفحة محفوظة.</p></div>" +
+      '<div class="card"><p class="q-small">كام صفحة تراجع كل يوم؟</p><div class="row wrapr">' + [1, 2, 3, 5, 10, 20].map(function (n) { return '<button class="chipbtn' + (H.rev === n ? " on" : "") + '" data-act="qx-rev" data-v="' + n + '">' + arNum(n) + "</button>"; }).join("") + "</div></div>";
+  }
+
+  function qMemView(now) {
+    var H = hz(), tot = memTotal(H), pages = memPages(H).length, pct = Math.round(tot / 6236 * 1000) / 10;
+    var head = '<div class="card q-stats"><div><b class="num">' + arNum(tot) + '</b><small>آية</small></div><div><b class="num">' + arNum(pages) + '</b><small>صفحة</small></div><div><b class="num">' + arNum(Math.round(pages / 20 * 10) / 10) + '</b><small>جزء تقريبًا</small></div><div><b class="num">' + arNum(pct) + '٪</b><small>من المصحف</small></div></div>';
+    var f = state.qv.memDraft || { s: 1, from: 1, to: QMETA.counts[0] };
+    var form = '<div class="card"><h3 class="q-h">ضيف أو شيل</h3>' + rangeForm("qm", f.s, f.from, f.to,
+      '<button class="btn sm" data-act="qx-mem" data-v="1">' + ic("plus") + ' ضيف للمحفوظ</button><button class="btn sm alt" data-act="qx-mem" data-v="0">شيل</button><button class="linkbtn" data-act="qx-full">السورة كلها</button>') + "</div>";
+    var rows = [];
+    for (var s = 1; s <= 114; s++) {
+      var n = QMETA.counts[s - 1], c = memCount(H, gOf(s, 1), gOf(s, n));
+      if (c) rows.push('<div class="q-srow"><div class="row between"><b>' + arNum(s) + ". " + esc(sName(s)) + '</b><span class="num' + (c === n ? " q-full" : "") + '">' + (c === n ? "✓ كاملة" : arNum(c) + " / " + arNum(n)) + '</span></div><span class="bar"><i style="width:' + Math.round(c / n * 100) + '%"></i></span>' +
+        '<button class="linkbtn q-del" data-act="qx-del" data-s="' + s + '">شيلها</button></div>');
     }
-
-    // 2) مراجعة المحفوظ
-    var rCard, recent = recentHifz(H, now);
-    if (!pages.length) rCard = '<div class="card hz-card"><div class="hz-h"><span class="hz-ic rev">' + ic("refresh") + '</span><h3>مراجعة المحفوظ</h3></div><p class="muted" style="font-size:14px">لسه مفيش محفوظ مسجّل. حدّد اللي حافظه من «محفوظي»، أو ابدأ بالحفظ الجديد وهيدخل المراجعة لوحده.</p></div>';
-    else if (H.rev <= 0) rCard = '<div class="card hz-card"><div class="hz-h"><span class="hz-ic rev">' + ic("refresh") + '</span><h3>مراجعة المحفوظ</h3></div><p class="muted" style="font-size:14px">المراجعة متوقفة — شغّلها من الإعدادات تحت.</p></div>';
-    else {
-      var r = d.r, runs = pageRuns(r), cycleDays = Math.ceil(pages.length / Math.max(1, H.rev));
-      var runsHTML = runs.map(function (x) {
-        var g1 = pageRangeG(x[0])[0], g2 = pageRangeG(x[1])[1], n1 = QURAN.surahs[saOf(g1).s - 1].name, n2 = QURAN.surahs[saOf(g2).s - 1].name;
-        return '<button class="hz-run" data-act="hz-page" data-p="' + x[0] + '"><b>' + (x[0] === x[1] ? "ص " + arNum(x[0]) : "ص " + arNum(x[0]) + "–" + arNum(x[1])) + "</b><small>" + esc(n1 === n2 ? n1 : n1 + " ← " + n2) + "</small>" + ic("book") + "</button>";
-      }).join("");
-      rCard = '<div class="card hz-card' + (d.rDone ? " done" : "") + '"><div class="hz-h"><span class="hz-ic rev">' + ic("refresh") + '</span><h3>مراجعة المحفوظ</h3>' + (d.rDone ? '<span class="chip on">✓ تم</span>' : '<span class="chip">' + arNum(r.length) + " صفحة</span>") + "</div>" +
-        '<div class="hz-runs">' + runsHTML + '</div><p class="muted" style="font-size:12px;margin:6px 0 0">دورة كاملة على محفوظك كله كل ' + arNum(cycleDays) + " يوم</p>" +
-        (recent.length ? '<div class="hz-recent"><b>' + ic("link") + " ربط القريب</b> <small class=\"muted\">(اللي حفظته آخر ٧ أيام — اقراه مرة كل يوم لحد ما يثبت)</small>" +
-          recent.map(function (x) { return '<button class="linkbtn" data-act="hz-open" data-r="' + x[0] + "-" + x[1] + '">' + esc(rangeLabel(x[0], x[1])) + "</button>"; }).join("") + "</div>" : "") +
-        '<div class="row wrapr" style="margin-block-start:10px">' + (d.rDone ? "" : '<button class="btn" data-act="hz-rdone">' + ic("check") + " راجعتها</button>") + "</div></div>";
-    }
-
-    // 3) الورد
-    var t = target(), n = pagesOn(now.key), pos = khatmaPos();
-    var wCard = '<div class="card hz-card' + (n >= t ? " done" : "") + '"><div class="hz-h"><span class="hz-ic wird">' + ic("book") + '</span><h3>الورد (تلاوة)</h3><span class="chip' + (n >= t ? " on" : "") + '">' + arNum(n) + " / " + arNum(t) + " صفحة</span></div>" +
-      '<div class="bar"><i style="width:' + Math.min(100, Math.round(n / t * 100)) + '%"></i></div>' +
-      '<div class="row wrapr" style="margin-block-start:10px"><button class="btn sm" data-act="q-continue" data-p="' + pos.cur + '">' + ic("play") + " كمّل من صفحة " + arNum(pos.cur) + "</button>" +
-      '<button class="btn sm alt" data-act="pg" data-n="1">+١</button><button class="btn sm alt" data-act="pg" data-n="5">+٥</button>' +
-      (n < t ? '<button class="btn sm alt" data-act="pgdone">أتممت وردي</button>' : "") + "</div>" +
-      '<button class="linkbtn" data-act="qv" data-m="wird" style="margin-block-start:6px">خطة الختمة وإحصائيات الورد ←</button></div>';
-
-    var stats = '<div class="hz-stats"><div><b class="num">' + arNum(pct) + '%</b><small>من المصحف</small></div><div><b class="num">' + arNum(pages.length) + '</b><small>صفحة محفوظة</small></div>' +
-      '<div><b class="num">' + arNum(Math.floor(pages.length / 20)) + '</b><small>جزء تقريبًا</small></div><div><b class="num">' + ic("flame") + " " + arNum(hzStreak(H, now)) + "</b><small>يوم متواصل</small></div></div>";
-    return head(now) + setup + stats + hCard + rCard + wCard + hzSettingsHTML(H, pages);
-  }
-  function hzSettingsHTML(H, pages) {
-    var amts = [["lines", 3, "٣ أسطر"], ["lines", 5, "٥ أسطر"], ["lines", 7, "نص صفحة"], ["lines", 15, "صفحة"], ["lines", 30, "صفحتين"], ["ayahs", 3, "٣ آيات"], ["ayahs", 5, "٥ آيات"], ["ayahs", 10, "١٠ آيات"], ["off", 0, "إيقاف"]];
-    var revs = [[2, "صفحتين"], [5, "٥ صفحات"], [10, "١٠ صفحات"], [20, "جزء"], [40, "جزأين"], [0, "إيقاف"]];
-    return '<details class="card hz-set"' + (H.setup ? "" : " open") + '><summary><b>' + ic("gear") + " إعدادات الخطة</b></summary>" +
-      '<div class="field">كمية الحفظ اليومية<div class="row wrapr" style="gap:6px">' + amts.map(function (x) {
-        var on = x[0] === "off" ? H.amt.n <= 0 : (H.amt.t === x[0] && H.amt.n === x[1]);
-        return '<button class="chipbtn' + (on ? " on" : "") + '" data-act="hz-amt" data-t="' + x[0] + '" data-n="' + x[1] + '">' + x[2] + "</button>";
-      }).join("") + "</div></div>" +
-      '<div class="field">اتجاه الحفظ<div class="seg2 two"><button data-act="hz-dir" data-v="bwd" aria-pressed="' + (H.dir !== "fwd") + '">من جزء عمّ (الناس ← البقرة)</button><button data-act="hz-dir" data-v="fwd" aria-pressed="' + (H.dir === "fwd") + '">من الفاتحة (البقرة ← الناس)</button></div></div>' +
-      '<div class="field">كمية المراجعة اليومية<div class="row wrapr" style="gap:6px">' + revs.map(function (x) {
-        return '<button class="chipbtn' + (H.rev === x[0] ? " on" : "") + '" data-act="hz-rev" data-n="' + x[0] + '">' + x[1] + "</button>";
-      }).join("") + "</div>" + (pages.length && H.rev > 0 ? '<small class="muted">محفوظك ' + arNum(pages.length) + " صفحة ← دورة مراجعة كاملة كل " + arNum(Math.ceil(pages.length / H.rev)) + " يوم</small>" : "") + "</div>" +
-      '<p class="muted" style="font-size:12px;margin:0">التغيير بيطبق من بكرة. لو عايزه يطبق النهارده دوس <button class="linkbtn" data-act="hz-rebuild">أعد حساب خطة النهارده</button></p></details>';
-  }
-
-  // «محفوظي»: mark what's already memorized — by juz, or surah by surah.
-  function hzMemView(now) {
-    if (!QURAN) return qLoading(now);
-    gaInit();
-    var H = hz(), f = state.qv.memF || "juz";
-    var seg = '<div class="seg2 two" style="margin-block-end:10px"><button data-act="hz-memf" data-v="juz" aria-pressed="' + (f === "juz") + '">بالأجزاء</button><button data-act="hz-memf" data-v="surah" aria-pressed="' + (f === "surah") + '">بالسور</button></div>';
-    var list;
-    if (f === "juz") {
-      list = '<div class="hz-juz">' + QURAN.juzStart.map(function (j, i) {
-        var a = gOf(j[0], j[1]), b = i < 29 ? gOf(QURAN.juzStart[i + 1][0], QURAN.juzStart[i + 1][1]) - 1 : GA.total;
-        var c = memCount(H, a, b), p = Math.round(c / (b - a + 1) * 100);
-        return '<button class="hz-jz' + (p === 100 ? " full" : p > 0 ? " part" : "") + '" data-act="hz-mem" data-a="' + a + '" data-b="' + b + '" data-full="' + (p === 100 ? 1 : 0) + '"><b>' + arNum(i + 1) + "</b><small>" + (p === 100 ? "✓" : p > 0 ? arNum(p) + "%" : "") + "</small></button>";
-      }).join("") + "</div>";
-    } else {
-      list = '<div class="card surah-list" style="padding:6px">' + QURAN.surahs.map(function (s, i) {
-        var a = gOf(i + 1, 1), b = gOf(i + 1, s.ayahCount), c = memCount(H, a, b), full = c === b - a + 1;
-        return '<button class="surah-row" data-act="hz-mem" data-a="' + a + '" data-b="' + b + '" data-full="' + (full ? 1 : 0) + '"><span class="surah-num">' + arNum(i + 1) + '</span><span class="surah-name">' + esc(s.name) + '</span><span class="hz-mark' + (full ? " on" : c ? " part" : "") + '">' + (full ? ic("check") : c ? arNum(Math.round(c / (b - a + 1) * 100)) + "%" : "") + "</span></button>";
-      }).join("") + "</div>";
-    }
-    var total = memTotal(H);
-    var custom = '<div class="card"><h3 style="margin:0 0 6px">جزء من سورة</h3><p class="muted" style="font-size:13px;margin:0 0 8px">حافظ جزء من سورة بس؟ حدّده بالآيات.</p>' +
-      '<div class="row wrapr" style="align-items:end;gap:8px"><label class="field" style="flex:2;min-width:130px">السورة<select class="inp" id="hzS">' + QURAN.surahs.map(function (s, i) { return '<option value="' + (i + 1) + '">' + arNum(i + 1) + " · " + esc(s.name) + "</option>"; }).join("") + "</select></label>" +
-      '<label class="field" style="flex:1;min-width:70px">من آية<input class="inp" id="hzFrom" type="number" min="1" inputmode="numeric" placeholder="1"></label>' +
-      '<label class="field" style="flex:1;min-width:70px">إلى آية<input class="inp" id="hzTo" type="number" min="1" inputmode="numeric"></label></div>' +
-      '<div class="row wrapr"><button class="btn sm" data-act="hz-mem-range" data-v="1">' + ic("check") + ' حافظها</button><button class="btn sm alt" data-act="hz-mem-range" data-v="0">مش حافظها</button></div></div>';
-    return head(now) + '<div class="card"><div class="row between"><h3 style="margin:0">محفوظي</h3><span class="chip">' + arNum(Math.round(total / GA.total * 1000) / 10) + "% · " + arNum(memPages(H).length) + " صفحة</span></div>" +
-      '<p class="muted" style="font-size:13px;margin:6px 0 0">اضغط على الجزء أو السورة اللي حافظها عشان تدخل في دورة المراجعة. اضغط تاني للإلغاء.</p></div>' +
-      seg + list + custom;
+    return head + form + '<div class="card"><h3 class="q-h">محفوظك</h3>' + (rows.length ? rows.join("") : '<p class="muted q-small">لسه مفيش — ضيف اللي حافظه من فوق.</p>') + "</div>";
   }
 
   /* -------- events -------- */
+  function qCap(prefix, key) { var r = readRange(prefix); state.qv[key] = { s: r.s, from: r.f, to: r.t }; return r; }
+  document.addEventListener("change", function (e) {
+    var t = e.target; if (!t || !/^(ql|qm)S$/.test(t.id)) return;
+    var prefix = t.id.slice(0, 2), key = prefix === "ql" ? "draft" : "memDraft", s = Number(t.value), n = QMETA.counts[s - 1];
+    state.qv[key] = prefix === "ql" ? { s: s, from: 1, to: Math.min(n, hz().lawhN) } : { s: s, from: 1, to: n };
+    render();
+  });
   document.addEventListener("click", function (e) {
     var el = e.target.closest("[data-act]"); if (!el || el.disabled) return;
-    var act = el.getAttribute("data-act"); if (act.indexOf("hz-") !== 0) return;
-    if (!QURAN || !gaInit()) return;
-    var H = hz(), now = nowR(), d = H.day && H.day.key === now.key ? H.day : null, a, b;
+    var act = el.getAttribute("data-act"); if (act.indexOf("qx-") !== 0) return;
+    var H = hz(), now = nowR(), r;
     switch (act) {
-      case "hz-open": {
-        var rl = parseRanges(el.getAttribute("data-r")); if (!rl.length) break;
-        state.qv = { mode: "mushaf", page: pageOfG(rl[0][0]), range: rl, back: state.qv && state.qv.mode };
-        $("#p-quran").scrollTop = 0; render();
-        setTimeout(function () { var h = document.querySelector("#p-quran .ayah.hz"); if (h) h.scrollIntoView({ block: "center" }); }, 80);
-        break;
+      case "qx-tab": state.qv = { mode: el.getAttribute("data-m") }; $("#p-quran").scrollTop = 0; render(); break;
+      case "qx-lawh-done":
+        r = readRange("ql"); var a = gOf(r.s, r.f), b = gOf(r.s, r.t);
+        memAdd(H, a, b); hzLog(H, now.key).h.push([a, b]); state.qv.draft = null;
+        saveMeta("learn", 0); render(); toast("بارك الله فيك — " + sName(r.s) + " " + arNum(r.f) + "–" + arNum(r.t) + " اتضافت لمحفوظك"); break;
+      case "qx-rev-done": {
+        var pages = memPages(H), td = reviewToday(H);
+        H.rpos = ((H.rpos || 0) + td.length) % Math.max(1, pages.length);
+        var lg = hzLog(H, now.key); lg.r = td.map(function (p) { return pageRangeG(p); });
+        saveMeta("learn", 0); render(); toast("تقبّل الله — المراجعة الجاية بتكمل من بعدها"); break;
       }
-      case "hz-page": state.qv = { mode: "mushaf", page: Number(el.getAttribute("data-p")), back: "today" }; $("#p-quran").scrollTop = 0; render(); break;
-      case "hz-listen": {
-        var q = [];
-        parseRanges(el.getAttribute("data-r")).forEach(function (r) { for (var g = r[0]; g <= r[1]; g++) { var x = saOf(g); q.push({ s: x.s, a: x.a }); } });
-        if (!q.length) break;
-        if (qSet().qRep < 3) qSet().qRep = 3;
-        qaPlay(q, 0, "unit"); toast("كل آية هتتكرر " + qSet().qRep + " مرات — غيّرها من زرار التكرار"); break;
+      case "qx-rev": H.rev = Number(el.getAttribute("data-v")); saveMeta("learn", 400); render(); break;
+      case "qx-dir": H.dir = el.getAttribute("data-v"); state.qv.draft = null; saveMeta("learn", 400); render(); break;
+      case "qx-lawhn": H.lawhN = Number(el.getAttribute("data-v")); state.qv.draft = null; saveMeta("learn", 400); render(); break;
+      case "qx-full": { var s = Number(($("#qmS") || {}).value) || 1; state.qv.memDraft = { s: s, from: 1, to: QMETA.counts[s - 1] }; render(); break; }
+      case "qx-mem": {
+        r = qCap("qm", "memDraft"); var add = el.getAttribute("data-v") === "1";
+        if (add) memAdd(H, gOf(r.s, r.f), gOf(r.s, r.t)); else memRemove(H, gOf(r.s, r.f), gOf(r.s, r.t));
+        saveMeta("learn", 0); render(); toast(sName(r.s) + " " + arNum(r.f) + "–" + arNum(r.t) + (add ? " اتضافت لمحفوظك" : " اتشالت من محفوظك")); break;
       }
-      case "hz-done":
-        if (!d || !d.h) break;
-        d.h.forEach(function (r) { memAdd(H, r[0], r[1]); hzLog(H, now.key).h.push(r.slice()); }); d.hDone = 1;
-        H.setup = 1; saveMeta("learn", 0); toast("بارك الله فيك — اتضافت لمحفوظك"); render(); break;
-      case "hz-more": {
-        if (!d) break;
-        var nx = hifzPortion(H, nextHifzStart(H));
-        if (!nx) { toast("مفيش حفظ جديد باقي في الاتجاه ده"); break; }
-        d.h = nx; d.hDone = 0; saveMeta("learn", 400); render(); break;
-      }
-      case "hz-rdone": {
-        if (!d || !d.r.length) break;
-        var pages = memPages(H);
-        H.rpos = ((H.rpos || 0) + d.r.length) % Math.max(1, pages.length);
-        d.rDone = 1; hzLog(H, now.key).r = d.r.slice(); H.setup = 1; saveMeta("learn", 0); toast("تقبّل الله — المراجعة الجاية بتكمل من بعدها"); render(); break;
-      }
-      case "hz-setup-ok": H.setup = 1; saveMeta("learn", 0); render(); break;
-      case "hz-amt":
-        H.amt = el.getAttribute("data-t") === "off" ? { t: H.amt.t, n: 0 } : { t: el.getAttribute("data-t"), n: Number(el.getAttribute("data-n")) };
-        H.setup = 1; saveMeta("learn", 400); render(); break;
-      case "hz-dir": H.dir = el.getAttribute("data-v"); H.setup = 1; saveMeta("learn", 400); render(); break;
-      case "hz-rev": H.rev = Number(el.getAttribute("data-n")); H.setup = 1; saveMeta("learn", 400); render(); break;
-      case "hz-rebuild":
-        e.preventDefault();
-        if (d && (d.hDone || d.rDone) && !confirm("هتتعاد خطة النهارده من الأول (اللي اتسجّل محفوظ هيفضل محفوظ). أكمّل؟")) break;
-        H.day = null; hzToday(now); render(); break;
-      case "hz-memf": state.qv.memF = el.getAttribute("data-v"); render(); break;
-      case "hz-mem":
-        a = Number(el.getAttribute("data-a")); b = Number(el.getAttribute("data-b"));
-        if (el.getAttribute("data-full") === "1") memRemove(H, a, b); else memAdd(H, a, b);
-        H.setup = 1; if (d && !d.rDone) d.r = reviewPortion(H); if (d && !d.hDone && H.amt.n > 0) d.h = hifzPortion(H, nextHifzStart(H));
-        saveMeta("learn", 600); render(); break;
-      case "hz-mem-range": {
-        var s = Number(($("#hzS") || {}).value), su = QURAN.surahs[s - 1]; if (!su) break;
-        var f = Math.max(1, Math.min(su.ayahCount, Number(($("#hzFrom") || {}).value) || 1));
-        var t = Math.max(f, Math.min(su.ayahCount, Number(($("#hzTo") || {}).value) || su.ayahCount));
-        if (el.getAttribute("data-v") === "1") memAdd(H, gOf(s, f), gOf(s, t)); else memRemove(H, gOf(s, f), gOf(s, t));
-        H.setup = 1; if (d && !d.rDone) d.r = reviewPortion(H); if (d && !d.hDone && H.amt.n > 0) d.h = hifzPortion(H, nextHifzStart(H));
-        saveMeta("learn", 400); toast(su.name + " " + arNum(f) + "–" + arNum(t) + (el.getAttribute("data-v") === "1" ? " اتضافت لمحفوظك" : " اتشالت من محفوظك")); render(); break;
+      case "qx-del": {
+        var ds = Number(el.getAttribute("data-s"));
+        if (!confirm("تشيل سورة " + sName(ds) + " من محفوظك؟")) break;
+        memRemove(H, gOf(ds, 1), gOf(ds, QMETA.counts[ds - 1])); saveMeta("learn", 0); render(); break;
       }
     }
   });

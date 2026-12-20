@@ -999,8 +999,9 @@
       '<div class="bar"><i style="width:' + s.pct + '%"></i></div>' +
       (s.missedP ? '<p class="muted" style="font-size:13px;margin-block-start:8px">فاتتك ' + s.missedP + (s.missedP === 1 ? " صلاة" : " صلوات") + " الأسبوع ده</p>" : "") +
       '<div class="card" style="margin:14px 0 0;background:var(--surface2);border:0"><div class="week">' + weekBars(now) + "</div></div></div>" +
-      '<div class="card"><h3>القرآن</h3><div class="row between"><span class="muted">' + s.pages + " من " + s.weeklyTarget + " صفحة مستهدفة</span><span class=\"chip\">" + Math.round(s.pages / 7 * 10) / 10 + " صفحة/يوم</span></div>" +
-      '<div class="bar amber" style="margin-block-start:8px"><i style="width:' + Math.min(100, Math.round(s.pages / s.weeklyTarget * 100)) + '%"></i></div></div>' +
+      (function () { var H = state.learn.hifz || {}, ay = 0, rv = 0; for (var d = 0; d < 7; d++) { var L = (H.log || {})[addDays(now.key, -d)]; if (L) { (L.h || []).forEach(function (r) { ay += r[1] - r[0] + 1; }); if (L.r && L.r.length) rv++; } }
+        return '<div class="card"><h3>القرآن</h3><div class="row between"><span class="muted">حفظ جديد: ' + ay + ' آية</span><span class="chip">مراجعة ' + rv + '/7 أيام</span></div>' +
+          '<div class="bar amber" style="margin-block-start:8px"><i style="width:' + Math.round(rv / 7 * 100) + '%"></i></div></div>'; })() +
       '<div class="card"><h3>التعلّم</h3><div class="row between"><span class="muted">نقاط اكتسبتها الأسبوع ده</span><span class="chip num">+' + s.xp + "</span></div></div>" +
       weeklyChallengeCardHTML(now);
   }
@@ -1050,7 +1051,13 @@
       return '<div class="miss-item"><span>' + esc(pname(m.key, m.i)) + " · " + esc(lbl) + '</span><button class="btn sm" data-act="tp" data-d="' + m.key + '" data-p="' + m.i + '">قضيتها</button></div>';
     }).join("");
     var more = list.length > shown.length ? '<p class="muted" style="margin-block-start:8px;font-size:14px">و ' + (list.length - shown.length) + ' أخرى في <button class="linkbtn" data-act="tab" data-t="archive">الأرشيف</button></p>' : "";
-    return '<div class="card alert"><h2>فاتتك ' + list.length + (list.length > 10 ? " صلاة" : (list.length === 1 ? " صلاة" : " صلوات")) + '</h2><p style="font-size:14px">سجّل القضاء بعد ما تصلّيها.</p><div class="miss-list">' + items + "</div>" + more + "</div>";
+    // A clear qada counter: how many are left, one button for the oldest, and the list
+    // folded underneath for picking a specific prayer.
+    var oldest = list[0];
+    return '<div class="card alert qada"><div class="qada-top"><div><small>فاضل عليك قضاء</small><b class="num">' + list.length + '</b><small>' + (list.length === 1 || list.length > 10 ? "صلاة" : "صلوات") + '</small></div>' +
+      '<button class="btn" data-act="tp" data-d="' + oldest.key + '" data-p="' + oldest.i + '">' + ico("check") + ' قضيت واحدة</button></div>' +
+      '<p class="muted qada-next">الأقدم: ' + esc(pname(oldest.key, oldest.i)) + " · " + esc(oldest.key === now.key ? "اليوم" : WD[dowOf(oldest.key)] + " " + oldest.key.slice(8) + "/" + oldest.key.slice(5, 7)) + "</p>" +
+      '<details class="qada-list"><summary>اختار صلاة معيّنة</summary><div class="miss-list">' + items + "</div>" + more + "</details></div>";
   }
 
   function prayersHTML(now) {
@@ -1113,10 +1120,8 @@
       lines.push({ key: "prayer", ic: "moon", text: doneN + "/5 صلوات", frac: doneN / 5 });
     }
     if (allow.indexOf("quran") >= 0) {
-      var t = target(), n = pagesOn(now.key);
-      lines.push({ key: "quran", ic: "book", text: n + "/" + t + " صفحة", frac: t ? Math.min(1, n / t) : 1 });
       var hzs = hifzPlanStatus(now);
-      if (hzs) lines.push({ key: "hifz", ic: "mushaf", text: "حفظ ومراجعة " + hzs.done + "/" + hzs.total, frac: hzs.done / hzs.total });
+      if (hzs) lines.push({ key: "hifz", ic: "mushaf", text: "اللوح والمراجعة " + hzs.done + "/" + hzs.total, frac: hzs.done / hzs.total });
     }
     if (allow.indexOf("learn") >= 0) {
       if (ALLOWED_COURSES.indexOf("en") >= 0) {
@@ -1160,10 +1165,8 @@
       if (actionable) return { label: "كمّل من مكانك", sub: "سجّل صلاتك", act: "resume-prayer" };
     }
     if (allow.indexOf("quran") >= 0) {
-      var t2 = target(), n2 = pagesOn(now.key);
       var hz2 = hifzPlanStatus(now);
-      if (hz2 && hz2.done < hz2.total) return { label: "كمّل من مكانك", sub: "حفظ ومراجعة النهارده (" + hz2.done + "/" + hz2.total + ")", act: "resume-quran" };
-      if (n2 < t2) return { label: "كمّل من مكانك", sub: "كمّل وِردك (" + (t2 - n2) + " صفحة باقية)", act: "resume-quran" };
+      if (hz2 && hz2.done < hz2.total) return { label: "كمّل من مكانك", sub: "اللوح والمراجعة (" + hz2.done + "/" + hz2.total + ")", act: "resume-quran" };
     }
     var FR = fitGet();
     if (FR && fitDayFrac(FR, now.key, now.ms) < 1) {
@@ -1204,11 +1207,11 @@
   function homeView(now) {
     if (state.settingsOpen) return settingsHTML(now);
     if (state.hv === "weekly") return weeklyReportHTML(now);
-    return greetingHTML(now) + bannerHTML() + recoverCardHTML() + enCardHTML(now) + (pushNeedsAllow() ? pushAllowHTML() : "") + planCardHTML(now) +
+    return greetingHTML(now) + planCardHTML(now) + bannerHTML() + enCardHTML(now) + (pushNeedsAllow() ? pushAllowHTML() : "") +
       '<button class="card home-week" data-act="weekly-open">' + ic("chart") + '<span class="grow"><b>تقرير الأسبوع</b><small class="muted">صلواتك وقرآنك ومذاكرتك آخر ٧ أيام</small></span><span>←</span></button>';
   }
   function settingsHTML(now) {
-    return '<button class="linkbtn" data-act="settings-close">← رجوع</button><div class="sec-h">الإعدادات</div>' + recoverCardHTML() + pushCardHTML() +
+    return '<button class="linkbtn" data-act="settings-close">← رجوع</button><div class="sec-h">الإعدادات</div>' + pushCardHTML() +
       locationCardHTML() + backupCardHTML() +
       '<div class="card"><h3 style="margin:0 0 6px">سرعة النطق</h3><p class="muted" style="font-size:13px;margin-block-end:10px">سرعة زرار 🔊 العادي — الضغطة الطويلة على 🔊 دايمًا بتنطق ببطء زيادة عن كده.</p>' +
       '<div class="row wrapr">' + SPEECH_RATES.map(function (r) {
@@ -1428,13 +1431,6 @@
       case "more": state.archiveN += 30; render(); break;
       case "pg": addPages(Number(el.getAttribute("data-n"))); break;
       case "pgdone": setPages(Math.max(pagesOn(now.key), target())); toast("تقبّل الله ورد اليوم"); break;
-      case "qv":
-        state.qv = { mode: el.getAttribute("data-m") }; $("#p-quran").scrollTop = 0; render();
-        ensureQuranLoaded(); break;
-      case "mushaf-open": state.qv.page = pageForSurah(Number(el.getAttribute("data-s"))); $("#p-quran").scrollTop = 0; render(); break;
-      case "mushaf-close": state.qv.page = null; render(); break;
-      case "mushaf-next": state.qv.page = Math.min(604, Number(el.getAttribute("data-p")) + 1); $("#p-quran").scrollTop = 0; render(); break;
-      case "mushaf-prev": state.qv.page = Math.max(1, Number(el.getAttribute("data-p")) - 1); $("#p-quran").scrollTop = 0; render(); break;
       case "unit": state.settings.unit = el.getAttribute("data-u"); saveMeta("settings", 400); render(); break;
       case "amt": state.settings.amount = Math.max(1, Math.min(60, state.settings.amount + Number(el.getAttribute("data-n")))); saveMeta("settings", 400); render(); break;
       case "weekly-open": state.hv = "weekly"; $("#p-home").scrollTop = 0; render(); break;
@@ -1445,7 +1441,7 @@
         var rsC = el.getAttribute("data-c"), rsU = el.getAttribute("data-u"), rsUnit = unitOf(rsC, rsU); if (!rsUnit) break;
         state.lv = { mode: rsUnit.kind === "dialogue" ? "dialogue" : "lesson", c: rsC, u: rsU, step: 0 }; goTab("learn"); render(); break;
       case "resume-prayer": goTab("prayer"); render(); break;
-      case "resume-quran": state.qv = { mode: "today" }; goTab("quran"); render(); break;
+      case "resume-quran": state.qv = { mode: "lawh" }; goTab("quran"); render(); break;
       case "azkar-open": state.az = el.getAttribute("data-k"); $("#p-prayer").scrollTop = 0; render(); break;
       case "azkar-close": state.az = null; render(); break;
       case "azkar-tap": var azK = el.getAttribute("data-k"), azI = Number(el.getAttribute("data-i"));
