@@ -518,6 +518,7 @@
     if (v.mode === "talk") return top + talkHTML();
     if (v.mode === "coach") return top + coachHTML(now);
     if (v.mode === "phon") return top + phonHTML(now);
+    if (v.mode === "enpath") return top + enPathHTML(now);
     if (v.mode === "game") return top + gameHTML();
     return top + catalogHTML(now);
   }
@@ -585,10 +586,9 @@
     return '<div class="feat"' + courseStyle("en") + '><div class="row" style="gap:12px;align-items:center"><span class="feat-ic">' + ico("cap") + '</span><div class="grow"><h2>الإنجليزي</h2>' +
       "<p>" + (lv ? "مستواك " + lv + " · " : "") + ic("flame") + " " + doseStreak(now) + " يوم متواصل · الأسبوع ده " + weekDone(now) + "/" + coD().goal + "</p></div></div>" +
       '<div class="feat-prog"><span class="bar"><i style="width:' + done * 25 + '%"></i></span><span>جرعة اليوم <span class="num">' + done + "/4</span></span></div>" +
-      '<div class="row wrapr" style="margin-block-start:10px">' + (next
-        ? '<button class="btn" data-act="co-step" data-s="' + next[0] + '">' + ic("zap") + " " + (done ? "كمّل جرعة اليوم" : "ابدأ جرعة اليوم") + "</button>"
-        : '<span class="chip on">' + ic("check") + " خلصت جرعة النهارده</span>") +
-      '<button class="btn alt" data-act="co-open">' + ic("target") + " مساري</button></div></div>";
+      '<div class="row wrapr" style="margin-block-start:10px"><button class="btn" data-act="en-path">' + ic("compass") + " سلّم الإنجليزي</button>" + (next
+        ? '<button class="btn alt" data-act="co-step" data-s="' + next[0] + '">' + ic("zap") + " " + (done ? "كمّل الجرعة" : "جرعة اليوم") + "</button>"
+        : '<span class="chip on">' + ic("check") + " خلصت جرعة النهارده</span>") + "</div></div>";
   }
   function continueCardHTML() {
     var r = state.learn.resume;
@@ -770,7 +770,7 @@
       '<div class="chero"' + courseStyle(cid) + '><div class="row" style="gap:12px;align-items:center"><span class="feat-ic">' + ico(COURSE_ICO[cid]) + '</span><div><h2>' + esc(c.title) + "</h2><p>" + esc(c.desc) + "</p></div></div>" +
       '<div class="chero-stats"><div><b class="num">' + st.done + "/" + st.total + '</b><small>وحدة</small></div><div><b class="num">' + st.started + '</b><small>كلمة اتعلمتها</small></div><div><b class="num">' + st.pct + '%</b><small>إنجاز</small></div></div>' +
       '<span class="bar"><i style="width:' + st.pct + '%"></i></span>' + cta + "</div>" +
-      (cid === "en" ? '<button class="card co-nudge" data-act="co-open"><span class="co-ic">' + ic("target") + '</span><span class="grow"><b>الكورس ده مرجع القواعد</b><small class="muted">التدريب اليومي والكلام والاستماع في «مساري».</small></span><span>←</span></button>' +
+      (cid === "en" ? '<button class="card co-nudge" data-act="en-path"><span class="co-ic">' + ic("compass") + '</span><span class="grow"><b>سلّم الإنجليزي</b><small class="muted">الطريق كامل بالترتيب: الأصوات، القواعد، الكلام، وامتحان كل مستوى.</small></span><span>←</span></button>' +
         '<button class="card ph-entry" data-act="ph-open"><span class="ph-entry-ic">Aa</span><span class="grow"><b>أصل الحكاية</b><small class="muted">٢٦ حرف و٤٤ صوت: كل حرف بيتنطق إزاي وإمتى صوته بيتغير</small></span><span class="num ph-entry-pct">' + phTotalPct() + "٪</span></button>" : "") +
       '<div class="tiles c-tiles">' +
       tile("cards", ico("refresh"), "كروت المراجعة", due, due ? "" : " disabled") +
