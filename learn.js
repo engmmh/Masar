@@ -1,7 +1,11 @@
 "use strict";
   /* ---------------- learning content ---------------- */
   var COURSES = {};
-  var COURSE_ORDER = ["en", "iso", "iso14001", "iso45001", "iso22000", "iso22002100", "iso22002", "iso17025", "micro", "nutrition"];
+  var COURSE_ORDER = ["en", "iso", "iso14001", "iso45001", "iso17025", "iso22000", "iso22002100", "iso22002", "micro", "nutrition"];
+  // Which course must come first: ISO 9001 is the base every other management-system
+  // course builds on; ISO 22002-x follow ISO 22000. A course opens when its prerequisite
+  // is finished (all units) or its final exam was passed — that exam is the «skip» test.
+  var COURSE_PREREQ = { iso14001: "iso", iso45001: "iso", iso17025: "iso", iso22000: "iso", iso22002100: "iso22000", iso22002: "iso22000" };
   // Courses that complement a main one: an account allowed the main course also gets these.
   var COURSE_COMPLEMENTS = { iso22000: ["iso22002100", "iso22002"] };
   function withComplements(list) {
@@ -531,13 +535,43 @@
     return { done: done, total: total, pct: total ? Math.round(done / total * 100) : 0, words: vocab.length, started: started, hours: Math.max(1, Math.round(total * 20 / 60)) };
   }
   function nextUnit(cid) {
-    var c = COURSES[cid], done = courseDone(cid);
-    return c.units.filter(function (u) { return !(state.learn.units[cid + ":" + u.id] || {}).done && !(u.unlockAfter && done < u.unlockAfter); })[0] || null;
+    var c = COURSES[cid];
+    return c.units.filter(function (u) { return !(state.learn.units[cid + ":" + u.id] || {}).done; })[0] || null;
+  }
+  /* -------- order inside a course and between courses -------- */
+  function unitIsDone(cid, u) { return !!(state.learn.units[cid + ":" + u.id] || {}).done; }
+  // A unit opens only after the one before it is done (or skipped by a stage test).
+  function unitLocked(cid, idx) { var c = COURSES[cid]; return idx > 0 && !unitIsDone(cid, c.units[idx - 1]); }
+  function courseStages(cid) {
+    var n = COURSES[cid].units.length, out = [], from = 0;
+    milestoneBoundaries(cid).concat([n]).forEach(function (e) { if (e > from) { out.push({ from: from, to: e }); from = e; } });
+    return out;
+  }
+  function currentStage(cid) {
+    var c = COURSES[cid], first = -1;
+    for (var i = 0; i < c.units.length; i++) if (!unitIsDone(cid, c.units[i])) { first = i; break; }
+    if (first < 0) return null;
+    var st = courseStages(cid); for (var j = 0; j < st.length; j++) if (first >= st[j].from && first < st[j].to) return { n: j + 1, from: st[j].from, to: st[j].to, first: first, total: st.length };
+    return null;
+  }
+  function courseComplete(cid) { var c = COURSES[cid]; return !!c && (courseDone(cid) === c.units.length || !!((state.learn.exam || {})[cid] || {}).passed); }
+  function courseLockedBy(cid) {
+    var pre = COURSE_PREREQ[cid];
+    if (!pre || !COURSES[pre] || ALLOWED_COURSES.indexOf(pre) < 0) return null;
+    return courseComplete(pre) ? null : pre;
+  }
+  // Skip test for the current stage: 12 questions from that stage's units, pass 80%.
+  function startSkipExam(cid, from, to) {
+    var c = COURSES[cid], pool = [];
+    c.units.slice(from, to).forEach(function (u) { (u.qs || []).forEach(function (q) { pool.push(q); }); });
+    pool = shuffle(pool); var take = Math.min(12, pool.length); if (!take) { toast("مفيش أسئلة كفاية للاختبار ده"); return; }
+    state.quiz = { qs: shuffle(pool.slice(0, take)), i: 0, ok: 0, ans: null, title: "اختبار تخطّي", unit: null, wrong: [], right: [], pick: [], skip: { cid: cid, from: from, to: to } };
+    state.lv = { mode: "quiz", c: cid }; $("#p-learn").scrollTop = 0; render();
   }
   function courseCardHTML(cid) {
-    var c = COURSES[cid], st = courseStats(cid);
-    return '<button class="ccard" data-act="course-open" data-c="' + cid + '"' + courseStyle(cid) + '>' +
-      '<span class="ccover">' + ico(COURSE_ICO[cid]) + (st.pct === 100 ? '<span class="ctag">✓ مكتمل</span>' : "") + "</span>" +
+    var c = COURSES[cid], st = courseStats(cid), lockBy = courseLockedBy(cid);
+    return '<button class="ccard' + (lockBy ? " clocked" : "") + '" data-act="course-open" data-c="' + cid + '"' + courseStyle(cid) + '>' +
+      '<span class="ccover">' + ico(COURSE_ICO[cid]) + (st.pct === 100 ? '<span class="ctag">✓ مكتمل</span>' : lockBy ? '<span class="ctag">' + ico("lock") + " بعد " + esc(plainTitle(COURSES[lockBy].title).split(" —")[0]) + "</span>" : "") + "</span>" +
       '<span class="cbody">' + (c.complement && COURSES[c.complement] ? '<span class="c-comp">' + ic("link") + " مكمّل لـ " + esc(plainTitle(COURSES[c.complement].title).split(" —")[0]) + "</span>" : "") + '<b>' + esc(c.title) + '</b><small class="muted">' + esc(c.desc) + "</small>" +
       '<span class="cmeta"><span class="num">' + st.total + '</span> وحدة · <span class="num">' + st.words + '</span> كلمة · ~<span class="num">' + st.hours + "</span> س</span>" +
       '<span class="cprog"><span class="bar"><i style="width:' + st.pct + '%"></i></span><span class="num">' + st.pct + "%</span></span></span></button>";
@@ -700,7 +734,21 @@
     return "";
   }
   function courseDoneAny(c, cid) { return c.units.some(function (u) { return (state.learn.units[cid + ":" + u.id] || {}).done; }); }
+  function courseLockedHTML(cid, pre) {
+    var c = COURSES[cid], P = COURSES[pre], pt = plainTitle(P.title);
+    return '<button class="linkbtn" data-act="lcourses">← الكورسات</button>' +
+      '<div class="chero"' + courseStyle(cid) + '><div class="row" style="gap:12px;align-items:center"><span class="feat-ic">' + ico("lock") + '</span><div><h2>' + esc(c.title) + "</h2><p>" + esc(c.desc) + "</p></div></div></div>" +
+      '<div class="card c-lock"><h3>' + ico("lock") + ' الكورس ده بيفتح بعد «' + esc(pt) + '»</h3><p class="muted">المحتوى هنا مبني على اللي في «' + esc(pt) + '». خلّصه الأول، أو لو عارفه كويس انجح في امتحانه النهائي (80٪) والكورس ده يتفتح على طول.</p>' +
+      '<div class="row wrapr" style="gap:8px"><button class="btn" data-act="course-open" data-c="' + pre + '">روح لـ «' + esc(pt.split(" —")[0]) + '»</button><button class="btn alt" data-act="final-exam" data-c="' + pre + '">' + ico("cap") + " امتحان التخطّي</button></div></div>" +
+      courseAboutHTML(c, cid);
+  }
+  function skipCardHTML(cid) {
+    var st = currentStage(cid); if (!st || st.to - st.first < 2) return "";
+    return '<div class="card c-skip"><div class="grow"><b>' + ic("zap") + " عارف المرحلة " + st.n + " كويس؟</b><small class=\"muted\">اختبار تخطّي للوحدات " + (st.from + 1) + "–" + st.to + " · 12 سؤال · النجاح 80٪</small></div>" +
+      '<button class="btn sm alt" data-act="skip-exam" data-c="' + cid + '" data-f="' + st.from + '" data-t="' + st.to + '">ابدأ الاختبار</button></div>';
+  }
   function courseHomeHTML(cid, now) {
+    var lockBy = courseLockedBy(cid); if (lockBy) return courseLockedHTML(cid, lockBy);
     var c = COURSES[cid], due = dueCards(now, cid, 0).length, ms = weakList("all").filter(function (w) { return w.cid === cid; }).length, done = courseDone(cid);
     var notesCount = (state.learn.notes[cid] || []).length;
     var mySentCount = (state.learn.mySentences || []).filter(function (s) { return s.cid === cid; }).length;
@@ -731,7 +779,7 @@
       tile("notes-open", ico("pin"), "المهم", notesCount) +
       "</div>" + (links ? '<div class="c-links">' + links + "</div>" : "") +
       courseAboutHTML(c, cid) + (c.complement ? complementsHTML(c, cid) : "") +
-      '<div class="row between" style="margin-block:18px 4px"><h2>خريطة الكورس</h2><span class="chip num">' + done + "/" + c.units.length + "</span></div>" +
+      '<div class="row between" style="margin-block:18px 4px"><h2>خريطة الكورس</h2><span class="chip num">' + done + "/" + c.units.length + "</span></div>" + skipCardHTML(cid) +
       pathHTML(cid, c.units, done) +
       finalExamCardHTML(cid, c, done) + (c.complement ? "" : complementsHTML(c, cid));
   }
@@ -761,16 +809,18 @@
   }
   function pathHTML(cid, units, done) {
     var curPicked = false, rowN = 0, out = [], bounds = milestoneBoundaries(cid);
+    var stages = courseStages(cid);
     units.forEach(function (u, idx) {
       var p = state.learn.units[cid + ":" + u.id] || {};
-      var locked = u.unlockAfter && done < u.unlockAfter;
+      stages.forEach(function (st, si) { if (st.from === idx && stages.length > 1) out.push('<div class="pstage">المرحلة ' + (si + 1) + " <small>· الوحدات " + (st.from + 1) + "–" + st.to + "</small></div>"); });
+      var locked = unitLocked(cid, idx);
       var isCur = !locked && !p.done && !curPicked;
       if (isCur) curPicked = true;
       var side = rowN % 2 === 0 ? "l" : "r"; rowN++;
       var cls = "pnode" + (p.done ? " done" : "") + (isCur ? " cur" : "") + (locked ? " lock" : "") + (u.kind ? " bonus" : "");
       var inner = locked ? ico("lock") : (p.done ? "✓" : (u.kind === "dialogue" ? ico("chat") : esc(u.icon)));
-      var act = locked ? ' data-act="locked-unit" data-need="' + u.unlockAfter + '"' : ' data-act="unit-open" data-c="' + cid + '" data-u="' + u.id + '"';
-      var sub = locked ? "يفتح بعد إكمال " + u.unlockAfter + " وحدات" : (p.best != null ? "أفضل نتيجة " + p.best + "%" : (isCur ? "التالي" : "لم تبدأ بعد"));
+      var act = locked ? ' data-act="locked-unit" data-c="' + cid + '"' : ' data-act="unit-open" data-c="' + cid + '" data-u="' + u.id + '"';
+      var sub = locked ? "بتفتح بعد اللي قبلها" : (p.skipped ? "اتخطيتها باختبار" : p.best != null ? "أفضل نتيجة " + p.best + "%" : (isCur ? "ابدأ هنا" : "لم تبدأ بعد"));
       out.push('<div class="prow ' + side + (isCur ? " path-cur" : "") + '"><button class="' + cls + '"' + act + '>' + inner + '</button><div class="plbl">' + esc(plainTitle(u.title)) + '<small>' + esc(sub) + '</small></div></div>');
       if (bounds.indexOf(idx + 1) !== -1) { out.push(milestoneRowHTML(cid, idx + 1, done, rowN)); rowN++; }
     });
@@ -1116,6 +1166,12 @@
         (passed ? '<button class="btn alt" data-act="cert-open" data-c="' + z.examCid + '">' + ico("cert") + " الحصول على الشهادة</button>" : '<button class="btn alt" data-act="final-exam" data-c="' + z.examCid + '">أعد الامتحان</button>') +
         "</div></div>" + mistakeReviewHTML(z);
     }
+    if (z.skip) {
+      var sp = pct >= 80;
+      return '<div class="card"><h2>' + (sp ? "🎉 اتخطيت المرحلة" : "محتاج تذاكر المرحلة دي") + '</h2><p style="font-size:22px" class="num">' + z.ok + " / " + z.qs.length + " (" + pct + '%)</p>' +
+        '<p class="muted" style="margin-block:6px 12px">' + (sp ? "اتفتحت وحدات المرحلة كلها، وكمّل من المرحلة اللي بعدها." : "التخطي محتاج 80% على الأقل. ذاكر الوحدات بالترتيب، أو جرّب تاني.") + "</p>" +
+        '<div class="row wrapr"><button class="btn" data-act="lhome" data-c="' + z.skip.cid + '">رجوع للكورس</button>' + (sp ? "" : '<button class="btn alt" data-act="skip-exam" data-c="' + z.skip.cid + '" data-f="' + z.skip.from + '" data-t="' + z.skip.to + '">جرّب تاني</button>') + "</div></div>" + mistakeReviewHTML(z);
+    }
     if (z.milestone) {
       var mpassed = pct >= 75;
       return '<div class="card"><h2>' + (mpassed ? "" + ic("flag") + " نجحت في اختبار المرحلة" : "لم تصل لنسبة النجاح") + '</h2><p style="font-size:22px" class="num">' + z.ok + " / " + z.qs.length + " (" + pct + '%)</p>' + prevBestLine(z, pct) +
@@ -1153,6 +1209,18 @@
     }
     // Phase 11 — milestone (🏁) exam every 5 units: pass threshold 75%, and the
     // final exam stays locked until every milestone for the course is passed.
+    if (z.skip && pct >= 80) {
+      var sc = COURSES[z.skip.cid];
+      sc.units.slice(0, z.skip.to).forEach(function (u) {
+        var k = z.skip.cid + ":" + u.id, r = state.learn.units[k] || {};
+        if (!r.done) { r.done = true; r.skipped = true; r.date = now.key; r.best = Math.max(r.best || 0, pct); state.learn.units[k] = r; }
+      });
+      if (milestoneBoundaries(z.skip.cid).indexOf(z.skip.to) >= 0) {
+        if (!state.learn.milestones) state.learn.milestones = {};
+        var smk = z.skip.cid + ":" + z.skip.to; state.learn.milestones[smk] = Object.assign({ best: 0, tries: 0 }, state.learn.milestones[smk] || {}, { passed: true, date: now.key, best: Math.max(pct, ((state.learn.milestones[smk] || {}).best || 0)) });
+      }
+      gain += 40;
+    }
     if (z.milestone) {
       if (!state.learn.milestones) state.learn.milestones = {};
       var mk = z.milestone.cid + ":" + z.milestone.n;

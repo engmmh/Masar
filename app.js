@@ -1466,7 +1466,8 @@
       case "lesson-quiz-submit": var lqIn = $("#lessonQA"); lessonQuizAnswer(lqIn ? lqIn.value : "", el.getAttribute("data-k")); break;
       case "lesson-prod-submit": lessonProdAnswer(); break;
       case "weak-add-point": addWeak(el.getAttribute("data-pid"), "point", "manual", el.getAttribute("data-cid") || null, now, { text: el.getAttribute("data-text") }); toast("🎯 ضيفت النقطة لنقاط ضعفي"); render(); break;
-      case "locked-unit": toast("أكمل " + el.getAttribute("data-need") + " وحدات في الكورس الأول عشان يتفتح"); break;
+      case "locked-unit": toast("خلّص الوحدة اللي قبلها الأول — أو اعمل اختبار التخطّي للمرحلة"); break;
+      case "skip-exam": startSkipExam(el.getAttribute("data-c"), Number(el.getAttribute("data-f")), Number(el.getAttribute("data-t"))); break;
       case "quiz": var qc = el.getAttribute("data-c"), u = COURSES[qc].units.filter(function (x) { return x.id === el.getAttribute("data-u"); })[0]; state.lv.c = qc; startQuiz(u.qs, u.title, qc + ":" + u.id); break;
       case "mrev": var mc = el.getAttribute("data-c"); state.lv.c = mc; startQuiz(mistakeIds(mc).map(function (id) { return QINDEX[id]; }), "مراجعة الأخطاء", null); break;
       case "weak-open": state.lv = { mode: "weak" }; state.wd = null; goTab("learn"); $("#p-learn").scrollTop = 0; render(); break;

@@ -1755,3 +1755,14 @@ input[type="search"].inp { padding-inline-start: 38px; background-repeat: no-rep
 .q-full { color: var(--teal-deep); font-weight: 700; }
 .q-del { font-size: 12px; }
 .q-set summary { cursor: pointer; display: flex; gap: 6px; align-items: center; }
+/* course order: stages, skip test, locked course */
+.pstage { text-align: center; font-weight: 700; font-size: 14px; margin: 14px 0 4px; color: var(--teal-deep); }
+.pstage small { font-weight: 500; color: var(--muted); }
+.c-skip { display: flex; align-items: center; gap: 12px; margin-block: 8px 4px; }
+.c-skip b { display: flex; gap: 6px; align-items: center; }
+.c-skip small { display: block; margin-block-start: 2px; }
+.c-lock h3 { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; font-size: 16px; }
+.c-lock h3 svg { width: 18px; height: 18px; }
+.c-lock p { font-size: 14px; line-height: 1.7; margin: 0 0 12px; }
+.ccard.clocked { filter: saturate(.55); }
+.ccard.clocked .ctag svg { width: 12px; height: 12px; vertical-align: -1px; }
